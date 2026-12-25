@@ -68,7 +68,7 @@ export const envSchema = z
     PAYMENT_WEBHOOK_SECRET: z
       .string()
       .min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 characters'),
-    PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().positive().default(300),
+    PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().min(1).max(900).default(300),
     EVAL_ENABLED: booleanFromEnv(false),
     EVAL_ALLOWED_IPS: z.string().default(''),
     TRUST_REQUEST_ID_HEADER: booleanFromEnv(false),
@@ -99,12 +99,12 @@ export const envSchema = z
           message: 'JWT_SECRET must contain at least 256 bits of secret material in production',
         });
       }
-      if (looksLikePlaceholderSecret(data.PAYMENT_WEBHOOK_SECRET)) {
+      if (data.PAYMENT_WEBHOOK_SECRET.length < 32 || looksLikePlaceholderSecret(data.PAYMENT_WEBHOOK_SECRET)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['PAYMENT_WEBHOOK_SECRET'],
           message:
-            'PAYMENT_WEBHOOK_SECRET must not use a placeholder or development secret in production',
+            'PAYMENT_WEBHOOK_SECRET must contain at least 256 bits of secret material and must not use a placeholder in production',
         });
       }
       if (data.EVAL_ENABLED && evalAllowedIps.length === 0) {

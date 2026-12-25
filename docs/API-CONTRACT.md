@@ -86,7 +86,10 @@ The `lat`/`lng` properties are required; additional telemetry is optional. Enfor
 - Path: `POST /api/payments/webhook`.
 - Header: `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256>`.
 - Signed message bytes: UTF-8 `${t}.${rawRequestBody}`.
-- Secret env var: `PAYMENT_WEBHOOK_SECRET`. Its value belongs exclusively in deployment secrets; never publish it in a repository, example file, or client bundle.
+- Secret env var: `PAYMENT_WEBHOOK_SECRET`. Its value belongs exclusively in deployment secrets; never publish it in a repository, example file, or client bundle. Production requires at least 32 characters of signing material.
+- Timestamp tolerance: `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` defaults to 300 seconds and accepts configured values from 1 to 900 seconds.
+- Signed message bytes: the exact UTF-8 byte sequence `${t}.${rawRequestBody}`; the handler captures the route body as bytes and verifies it before JSON parsing.
+- Supported event types: `payment.succeeded` and `payment.failed`. `data.amount` is a non-negative integer in the order currency's minor units (paise for INR). `data.currency` is optional for compatibility; when supplied, it must match the order currency.
 - Example body:
 
 ```json
@@ -97,7 +100,7 @@ The `lat`/`lng` properties are required; additional telemetry is optional. Enfor
 }
 ```
 
-Validate event ID, type, order ID and amount. Verify signature before parsing/trusting the event. Apply timestamp tolerance. Deduplicate `id` with a database unique constraint. Same event replay must not repeat order state changes.
+Validate event ID, type, order ID, amount and optional currency. Verify signature before parsing/trusting event data. Apply timestamp tolerance and constant-time HMAC comparison. Deduplicate `id` with a database unique constraint. The same event ID and same normalized data return a duplicate acknowledgement; reusing an event ID with different data returns `409 WEBHOOK_EVENT_ID_REUSED`. Each unique event is retained in the payment ledger and processed in the same transaction as payment status, order payment status and outbox changes. Success may supersede an earlier failure; a late failure never downgrades a successful payment. Refunded-event handling is outside this phase.
 
 ## Evaluation actors
 

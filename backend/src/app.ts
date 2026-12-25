@@ -13,6 +13,7 @@ import { checkPostgresReadiness, type DependencyProbe } from './plugins/postgres
 import { checkRedisReadiness } from './plugins/redis.js';
 import { registerEvalActorRoutes } from './modules/eval/eval.routes.js';
 import { registerOrdersRoutes } from './modules/orders/orders.routes.js';
+import { registerPaymentRoutes } from './modules/payments/payments.routes.js';
 
 export interface BuildAppOptions {
   env: Env;
@@ -115,6 +116,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (options.postgresPool?.connect) {
     await registerOrdersRoutes(app, {
       pool: options.postgresPool as Pick<Pool, 'query' | 'connect'>,
+    });
+
+    await app.register(async function paymentWebhookPlugin(paymentApp) {
+      await registerPaymentRoutes(paymentApp, {
+        pool: options.postgresPool as Pick<Pool, 'connect'>,
+        env,
+      });
     });
   }
 

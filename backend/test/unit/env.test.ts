@@ -67,6 +67,7 @@ describe('parseEnv', () => {
         ...validBaseEnv,
         NODE_ENV: 'production',
         JWT_SECRET: 'A'.repeat(43),
+        PAYMENT_WEBHOOK_SECRET: 'W'.repeat(43),
         EVAL_ENABLED: 'true',
         EVAL_ALLOWED_IPS: '192.0.2.10',
       }).EVAL_ENABLED,
@@ -76,6 +77,7 @@ describe('parseEnv', () => {
         ...validBaseEnv,
         NODE_ENV: 'production',
         JWT_SECRET: 'A'.repeat(43),
+        PAYMENT_WEBHOOK_SECRET: 'W'.repeat(43),
         EVAL_ENABLED: 'true',
       }),
     ).toThrow(/EVAL_ALLOWED_IPS/);
@@ -108,6 +110,14 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...validBaseEnv, REDIS_URL: 'http://localhost:6379' })).toThrow(
       /REDIS_URL/,
     );
+  });
+
+  it('bounds payment webhook timestamp tolerance and requires strong production signing material', () => {
+    expect(parseEnv({ ...validBaseEnv, PAYMENT_WEBHOOK_TOLERANCE_SECONDS: '900' }).PAYMENT_WEBHOOK_TOLERANCE_SECONDS).toBe(900);
+    expect(() => parseEnv({ ...validBaseEnv, PAYMENT_WEBHOOK_TOLERANCE_SECONDS: '0' })).toThrow(/PAYMENT_WEBHOOK_TOLERANCE_SECONDS/);
+    expect(() => parseEnv({ ...validBaseEnv, PAYMENT_WEBHOOK_TOLERANCE_SECONDS: '901' })).toThrow(/PAYMENT_WEBHOOK_TOLERANCE_SECONDS/);
+    expect(() => parseEnv({ ...validBaseEnv, NODE_ENV: 'production', JWT_SECRET: 'J'.repeat(43), PAYMENT_WEBHOOK_SECRET: 'short-secret' })).toThrow(/PAYMENT_WEBHOOK_SECRET/);
+    expect(() => parseEnv({ ...validBaseEnv, NODE_ENV: 'production', JWT_SECRET: 'J'.repeat(43), PAYMENT_WEBHOOK_SECRET: 'replace-with-' + 'W'.repeat(40) })).toThrow(/PAYMENT_WEBHOOK_SECRET/);
   });
 
   it('rejects placeholder secrets in production mode', () => {

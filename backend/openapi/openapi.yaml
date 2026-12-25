@@ -235,10 +235,11 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required: [id, type, data]
               properties:
-                id: { type: string }
-                type: { type: string, const: payment.succeeded }
+                id: { type: string, minLength: 1, maxLength: 128 }
+                type: { type: string, enum: [payment.succeeded, payment.failed] }
                 data:
                   type: object
                   required: [order_id, amount]
@@ -246,8 +247,12 @@ paths:
                     order_id: { type: string }
                     amount: { type: number }
       responses:
-        '200': { description: Webhook processed or already processed }
-        '401': { description: Signature rejected }
+        '200': { description: Webhook processed or safely replayed }
+        '400': { description: Invalid signed JSON or event schema }
+        '401': { description: Signature invalid or timestamp outside tolerance }
+        '404': { description: Order not found }
+        '409': { description: Event ID reused, amount mismatch or currency mismatch }
+        '413': { description: Webhook body exceeds 64 KiB }
   /api/support/ask:
     post:
       summary: Answer support question using order-data tools

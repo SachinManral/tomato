@@ -169,6 +169,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Verified by GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046), including 10 PostgreSQL/PostGIS and Redis integration tests |
 | Authentication and evaluator actor endpoint | Phase 2 implementation on `feat/phase-2-auth-eval-actors`; verified by GitHub Actions run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
 | Orders, order items and idempotency | **Verified** by [GitHub Actions run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813): 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests, migrations 001–005, and backend/frontend checks passed |
+| Payment webhook and payment gate | Phase 4 implementation in progress on `feat/phase-4-payment-webhook`; pending signed-webhook integration tests and CI verification |
 | Payment webhook processing | Signature utility exists; webhook route, persistence and replay handling not implemented |
 | Rider location ingestion and presence | Not implemented |
 | Offers, assignments and asynchronous dispatch | Not implemented |

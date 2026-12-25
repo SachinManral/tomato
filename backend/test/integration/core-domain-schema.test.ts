@@ -26,14 +26,14 @@ describe('Phase 1B.1 core domain schema integration', () => {
 
   it('applies all repository migrations in a custom schema and is idempotent on re-run', async () => {
     const first = await runMigrations({ pool, schema: testSchema });
-    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005']);
+    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005', '006']);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyAppliedCount).toBe(5);
+    expect(second.alreadyAppliedCount).toBe(6);
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
-    expect(verified.applied).toHaveLength(5);
+    expect(verified.applied).toHaveLength(6);
     expect(verified.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005']);
 
     const tablesResult = await pool.query<{ tablename: string }>(
@@ -48,6 +48,8 @@ describe('Phase 1B.1 core domain schema integration', () => {
       'order_items',
       'orders',
       'outbox',
+      'payment_webhook_events',
+      'payments',
       'restaurants',
       'riders',
       'schema_migrations',

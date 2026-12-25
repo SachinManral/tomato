@@ -164,9 +164,7 @@ describe('Phase 5 rider location and presence integration', () => {
     });
   });
 
-  it(
-    'rejects stale, out-of-order and excessively future GPS samples without refreshing presence',
-    async () => {
+  it('rejects stale, out-of-order and excessively future GPS samples without refreshing presence', async () => {
     const firstTimestamp = new Date(Date.now() - 5000).toISOString();
     const first = await updateLocation(riderId, riderToken, {
       lat: 28.471,
@@ -174,6 +172,11 @@ describe('Phase 5 rider location and presence integration', () => {
       recorded_at: firstTimestamp,
     });
     expect(first.statusCode).toBe(202);
+    const firstPresence = await pool.query<{ last_seen_at: Date }>(
+      'SELECT last_seen_at FROM riders WHERE actor_id = $1',
+      [riderId],
+    );
+    const originalLastSeenAt = firstPresence.rows[0]!.last_seen_at.getTime();
 
     const outOfOrder = await updateLocation(riderId, riderToken, {
       lat: 28.472,
@@ -205,7 +208,7 @@ describe('Phase 5 rider location and presence integration', () => {
       [riderId],
     );
     expect(stored.rows[0]!.lat).toBe(28.471);
-    expect(stored.rows[0]!.last_seen_at.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(stored.rows[0]!.last_seen_at.getTime()).toBe(originalLastSeenAt);
   });
 
   it('validates coordinates and rejects unknown payload properties', async () => {
@@ -255,16 +258,20 @@ describe('Phase 5 rider location and presence integration', () => {
     expect(unauthenticated.statusCode).toBe(401);
   });
 
-  it('does not revive an inactive rider profile', async () => {
+  it('does not revive an inactive rider profile or actor', async () => {
     await pool.query('UPDATE riders SET is_active = FALSE WHERE actor_id = $1', [riderId]);
-    const response = await updateLocation(riderId, riderToken);
-    expect(response.statusCode).toBe(409);
-    expect(response.json().error.code).toBe('RIDER_INACTIVE');
+    const inactiveProfile = await updateLocation(riderId, adminToken);
+    expect(inactiveProfile.statusCode).toBe(409);
+    expect(inactiveProfile.json().error.code).toBe('RIDER_INACTIVE');
+
+    await pool.query('UPDATE riders SET is_active = TRUE WHERE actor_id = $1', [riderId]);
+    await pool.query('UPDATE actors SET is_active = FALSE WHERE id = $1', [riderId]);
+    const inactiveActor = await updateLocation(riderId, adminToken);
+    expect(inactiveActor.statusCode).toBe(409);
+    expect(inactiveActor.json().error.code).toBe('RIDER_INACTIVE');
   });
 
-  it(
-    'returns only unexpired pending offers in the exact evaluator response shape',
-    async () => {
+  it('returns only unexpired pending offers in the exact evaluator response shape', async () => {
     const activeOrderId = await createOrder();
     const expiredOrderId = await createOrder();
     const acceptedOrderId = await createOrder();
@@ -291,7 +298,7 @@ describe('Phase 5 rider location and presence integration', () => {
     const response = await app.inject({
       method: 'GET',
       url: `/api/riders/${riderId}/offers`,
-      headers: { authorization: `Bearer ${riderToken}` },
+      headers: { authorization: `Bearer ${auth}` },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
@@ -303,14 +310,12 @@ describe('Phase 5 rider location and presence integration', () => {
     const forbidden = await app.inject({
       method: 'GET',
       url: `/api/riders/${otherRiderId}/offers`,
-      headers: { authorization: `Bearer ${riderToken}` },
+      headers: { authorization: `Bearer ${auth}` },
     });
     expect(forbidden.statusCode).toBe(403);
   });
 
-  it(
-    'finds nearby eligible riders with PostGIS and excludes stale, unavailable and full riders',
-    async () => {
+  it('finds nearby eligible riders with PostGIS and excludes stale, unavailable and full riders', async () => {
     const repository = new RidersRepository(pool);
     await updateLocation(riderId, riderToken, {
       lat: 28.47,
@@ -323,10 +328,9 @@ describe('Phase 5 rider location and presence integration', () => {
       recorded_at: new Date(Date.now() - 1000).toISOString(),
     });
 
-    await pool.query(
-      'UPDATE riders SET active_load = 1, reserved_load = 1 WHERE actor_id = $1',
-      [otherRiderId],
-    );
+    await pool.query('UPDATE riders SET active_load = 1, reserved_load = 1 WHERE actor_id = $1', [
+      otherRiderId,
+    ]);
     const fullExcluded = await repository.findEligibleRiders({
       lat: 28.47,
       lng: 77.5,
@@ -338,6 +342,25 @@ describe('Phase 5 rider location and presence integration', () => {
     await pool.query(
       `UPDATE riders
        SET active_load = 0, reserved_load = 0, last_seen_at = NOW() - INTERVAL '61 seconds'
+       WHERE actor_id = $1`,
+      [otherRiderId],
+    );
+    await pool.query('UPDATE riders SET active_load = 0, reserved_load = 0 WHERE actor_id = $1', [
+      otherRiderId,
+    ]);
+    await pool.query('UPDATE actors SET is_active = FALSE WHERE id = $1', [otherRiderId]);
+    const inactiveExcluded = await repository.findEligibleRiders({
+      lat: 28.47,
+      lng: 77.5,
+      radiusMeters: 1000,
+      offlineAfterSeconds: 60,
+    });
+    expect(inactiveExcluded.map((rider) => rider.rider_actor_id)).toEqual([riderId]);
+
+    await pool.query('UPDATE actors SET is_active = TRUE WHERE id = $1', [otherRiderId]);
+    await pool.query(
+      `UPDATE riders
+       SET last_seen_at = NOW() - INTERVAL '61 seconds'
        WHERE actor_id = $1`,
       [otherRiderId],
     );

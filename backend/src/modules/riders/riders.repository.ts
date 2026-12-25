@@ -9,6 +9,7 @@ import type {
 
 interface RiderProfileRow {
   is_active: boolean;
+  actor_is_active: boolean;
 }
 
 interface NearbyRiderRow {
@@ -58,17 +59,24 @@ export class RidersRepository {
       location_recorded_at: Date;
       last_seen_at: Date;
     }>(
-      `UPDATE riders
+      `UPDATE riders AS rider
        SET location = ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
            location_recorded_at = COALESCE($4::timestamptz, NOW()),
            last_seen_at = NOW(),
            heading_degrees = $5,
            speed_mps = $6,
            updated_at = NOW()
-       WHERE actor_id = $1
-         AND is_active = TRUE
-         AND ($4::timestamptz IS NULL OR location_recorded_at IS NULL
-              OR location_recorded_at < $4::timestamptz)
+       WHERE rider.actor_id = $1
+         AND rider.is_active = TRUE
+         AND EXISTS (
+           SELECT 1
+           FROM actors AS actor
+           WHERE actor.id = rider.actor_id
+             AND actor.actor_type = 'rider'
+             AND actor.is_active = TRUE
+         )
+         AND ($4::timestamptz IS NULL OR rider.location_recorded_at IS NULL
+              OR rider.location_recorded_at < $4::timestamptz)
        RETURNING location_recorded_at, last_seen_at`,
       [
         riderActorId,
@@ -89,14 +97,17 @@ export class RidersRepository {
     }
 
     const profile = await this.pool.query<RiderProfileRow>(
-      'SELECT is_active FROM riders WHERE actor_id = $1',
+      `SELECT rider.is_active, actor.is_active AS actor_is_active
+       FROM riders AS rider
+       INNER JOIN actors AS actor ON actor.id = rider.actor_id
+       WHERE rider.actor_id = $1 AND actor.actor_type = 'rider'`,
       [riderActorId],
     );
     const rider = profile.rows[0];
     if (!rider) {
       throw new AppError('RIDER_NOT_FOUND', 'Rider profile not found', 404);
     }
-    if (!rider.is_active) {
+    if (!rider.is_active || !rider.actor_is_active) {
       throw new AppError('RIDER_INACTIVE', 'Inactive riders cannot update their location', 409);
     }
     throw new AppError(
@@ -137,13 +148,7 @@ export class RidersRepository {
          )
        ORDER BY distance_meters ASC, rider.actor_id ASC
        LIMIT $5`,
-      [
-        input.radiusMeters,
-        input.lng,
-        input.lat,
-        input.offlineAfterSeconds,
-        input.limit ?? 100,
-      ],
+      [input.radiusMeters, input.lng, input.lat, input.offlineAfterSeconds, input.limit ?? 100],
     );
 
     return result.rows.map((row) => ({
@@ -159,6 +164,10 @@ export class RidersRepository {
       `SELECT offer.id AS offer_id, offer.order_id
        FROM rider_offers AS offer
        INNER JOIN riders AS rider ON rider.actor_id = offer.rider_actor_id
+       INNER JOIN actors AS actor
+         ON actor.id = rider.actor_id
+        AND actor.actor_type = 'rider'
+        AND actor.is_active = TRUE
        WHERE offer.rider_actor_id = $1
          AND rider.is_active = TRUE
          AND offer.status = 'PENDING'

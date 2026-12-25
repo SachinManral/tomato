@@ -28,16 +28,23 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const { env } = options;
 
   if (env.EVAL_ENABLED && (!options.postgresPool?.connect || !options.rateLimitRedis)) {
-    throw new Error('Evaluator provisioning requires PostgreSQL transactions and Redis rate limits');
+    throw new Error(
+      'Evaluator provisioning requires PostgreSQL transactions and Redis rate limits',
+    );
   }
 
   const app = Fastify({
     logger: options.logger === false ? false : buildLoggerOptions(env),
     requestIdHeader: false,
-    genReqId: (req) => resolveRequestId(req.headers[REQUEST_ID_HEADER], {
-      trustExternal: env.TRUST_REQUEST_ID_HEADER,
-    }),
-    ajv: { customOptions: { removeAdditional: false } },
+    genReqId: (req) =>
+      resolveRequestId(req.headers[REQUEST_ID_HEADER], {
+        trustExternal: env.TRUST_REQUEST_ID_HEADER,
+      }),
+    ajv: {
+      customOptions: {
+        removeAdditional: false,
+      },
+    },
   });
 
   app.addHook('onSend', async (request, reply) => {
@@ -48,14 +55,24 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(jwt, {
     secret: env.JWT_SECRET,
     sign: { iss: env.JWT_ISSUER, aud: env.JWT_AUDIENCE, algorithm: 'HS256' },
-    verify: { allowedIss: env.JWT_ISSUER, allowedAud: env.JWT_AUDIENCE, algorithms: ['HS256'] },
+    verify: {
+      allowedIss: env.JWT_ISSUER,
+      allowedAud: env.JWT_AUDIENCE,
+      algorithms: ['HS256'],
+    },
   });
   await app.register(swagger, {
     openapi: {
-      info: { title: 'Tomato Live API', version: '0.1.0', description: 'Order dispatch and live tracking API' },
+      info: {
+        title: 'Tomato Live API',
+        version: '0.1.0',
+        description: 'Order dispatch and live tracking API',
+      },
       servers: [{ url: 'http://localhost:' + env.PORT }],
       components: {
-        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+        securitySchemes: {
+          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        },
       },
     },
   });

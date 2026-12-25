@@ -11,6 +11,29 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: tomato_live
+          POSTGRES_USER: tomato
+          POSTGRES_PASSWORD: tomato_ci_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U tomato -d tomato_live"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,8 +42,20 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:integration
+        env:
+          NODE_ENV: test
+          LOG_LEVEL: silent
+          DATABASE_URL: postgresql://tomato:tomato_ci_test_only@localhost:5432/tomato_live
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-chars
+          PAYMENT_WEBHOOK_SECRET: ci-test-webhook-secret-16
+          EVAL_ENABLED: 'false'
+      - run: npm run build
 
   frontend:
     runs-on: ubuntu-latest

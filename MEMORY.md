@@ -39,12 +39,15 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 - Design tokens: --color-background (#FFF9E7), --color-background-secondary (#F5F0D6), --color-primary (#1E3932), --color-accent (#F3B259), --color-text-primary (#1E3932), --color-text-secondary (#6B6453), --color-border (#2D170B), --color-surface (#FFF9E7), --color-surface-alt (#F5F0D6).
 - All UI components in src/components/ui/ follow consistent styling patterns.
 
-## Current scaffold state (2026-12-25)
+## Current state (2026-12-25)
 
-- Starter directory structure and documentation created.
-- API contract, OpenAPI starter, architecture sketch, env examples and Docker Compose scaffold included.
-- Backend and frontend runtime implementation is not complete.
-- No working deployment or public project repository has been created in this setup step.
+- **Phase 0 backend foundation implemented** on branch `feat/backend-phase-0-foundation`:
+  - Strict TypeScript (`tsconfig.json` for `src/`, `tsconfig.typecheck.json` for `src/` + `test/`), ESLint 9 flat config, Prettier, Vitest + V8 coverage, and `backend/package-lock.json`.
+  - Centralized Zod environment validation (`src/config/env.ts`) with safe boolean parsing for `EVAL_ENABLED`, URL/protocol checks, production placeholder secret rejection, and no import-time `process.env` side effects.
+  - Fastify application factory (`src/app.ts`) separated from `src/server.ts`, with `x-request-id` correlation, Pino log redaction (`src/config/logger.ts`), standard error envelope (`src/common/middleware/error-handler.ts`), `/health` liveness, and `/ready` dependency readiness.
+  - PostgreSQL (`src/plugins/postgres.ts`) and Redis (`src/plugins/redis.ts`) pool/client factories with bounded readiness probes and deterministic graceful shutdown + partial-startup cleanup (`src/common/utils/lifecycle.ts`).
+  - Unit, API (Fastify `inject`), and lifecycle tests in `backend/test/unit/`, plus integration test scaffold in `backend/test/integration/infra.test.ts` and updated CI workflow (`.github/workflows/ci.yml`).
+- **Remaining limitations:** Domain modules (auth, orders, payments, riders, dispatch, SSE, AI support) and DB migrations are not implemented yet (Phase 1+); live Docker Compose verification requires a running Docker daemon.
 
 ## Known open questions to resolve during implementation
 

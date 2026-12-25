@@ -149,6 +149,8 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 - Do not commit `.env`, credentials, signing keys, generated actor tokens, database dumps or production data.
 - The requested evaluation webhook secret belongs only in the evaluator's deployment environment. The `.env.example` value is an explicit local/evaluation placeholder, not a production secret.
 - `EVAL_ENABLED` must default to `false` and be enabled only in the isolated evaluation deployment.
+- `TRUST_REQUEST_ID_HEADER` defaults to `false` so untrusted clients cannot spoof internal correlation IDs.
+- See [`docs/DEPENDENCY-SECURITY.md`](docs/DEPENDENCY-SECURITY.md) for current `npm audit` triage and planned major-version upgrades.
 - Use constant-time signature comparison and enforce a timestamp tolerance for payment webhook signatures.
 - Authenticated routes must enforce role and resource ownership, not just token validity.
 

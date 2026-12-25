@@ -23,33 +23,55 @@ export function createShutdownHandler(resources: ShutdownResources) {
 
     activeShutdown = (async () => {
       let exitCode = 0;
-      resources.app?.log.info({ signal }, 'Shutting down gracefully');
+      const log = resources.app?.log;
+      log?.info({ signal }, 'Shutting down gracefully');
 
-      try {
-        await withTimeout(
-          (async () => {
-            if (resources.app) {
-              await resources.app.close();
-            }
+      const perStageTimeoutMs = Math.max(250, Math.floor(resources.shutdownTimeoutMs / 2));
 
-            const results = await Promise.allSettled([
-              resources.postgresPool
-                ? closePostgresPool(resources.postgresPool)
-                : Promise.resolve(),
-              resources.redisClient ? closeRedisClient(resources.redisClient) : Promise.resolve(),
-            ]);
+      if (resources.app) {
+        try {
+          await withTimeout(
+            resources.app.close(),
+            perStageTimeoutMs,
+            'Fastify server close timed out',
+            (lateErr) => log?.warn({ err: lateErr }, 'Fastify close failed after timeout'),
+          );
+        } catch (err) {
+          exitCode = 1;
+          log?.error({ err }, 'Error closing Fastify server during shutdown');
+        }
+      }
 
-            const failed = results.find((r) => r.status === 'rejected');
-            if (failed && failed.status === 'rejected') {
-              throw failed.reason;
-            }
-          })(),
-          resources.shutdownTimeoutMs,
-          'Graceful shutdown timed out',
+      const cleanupTasks: Array<Promise<{ name: string }>> = [];
+
+      if (resources.postgresPool) {
+        cleanupTasks.push(
+          withTimeout(
+            closePostgresPool(resources.postgresPool),
+            perStageTimeoutMs,
+            'PostgreSQL pool close timed out',
+            (lateErr) => log?.warn({ err: lateErr }, 'PostgreSQL pool close failed after timeout'),
+          ).then(() => ({ name: 'postgres' })),
         );
-      } catch (err) {
-        exitCode = 1;
-        resources.app?.log.error({ err }, 'Error during graceful shutdown');
+      }
+
+      if (resources.redisClient) {
+        cleanupTasks.push(
+          withTimeout(
+            closeRedisClient(resources.redisClient),
+            perStageTimeoutMs,
+            'Redis client close timed out',
+            (lateErr) => log?.warn({ err: lateErr }, 'Redis client close failed after timeout'),
+          ).then(() => ({ name: 'redis' })),
+        );
+      }
+
+      const results = await Promise.allSettled(cleanupTasks);
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          exitCode = 1;
+          log?.error({ err: result.reason }, 'Error closing dependency during shutdown');
+        }
       }
 
       resources.onExit?.(exitCode);
@@ -59,14 +81,31 @@ export function createShutdownHandler(resources: ShutdownResources) {
   };
 }
 
-export async function cleanupPartialStartup(resources: {
-  app?: Pick<FastifyInstance, 'close'>;
-  postgresPool?: Pick<Pool, 'end'>;
-  redisClient?: Pick<Redis, 'status' | 'quit' | 'disconnect'>;
-}): Promise<void> {
+export async function cleanupPartialStartup(
+  resources: {
+    app?: Pick<FastifyInstance, 'close'>;
+    postgresPool?: Pick<Pool, 'end'>;
+    redisClient?: Pick<Redis, 'status' | 'quit' | 'disconnect'>;
+  },
+  timeoutMs = 5000,
+): Promise<void> {
   await Promise.allSettled([
-    resources.app ? resources.app.close() : Promise.resolve(),
-    resources.postgresPool ? closePostgresPool(resources.postgresPool) : Promise.resolve(),
-    resources.redisClient ? closeRedisClient(resources.redisClient) : Promise.resolve(),
+    resources.app
+      ? withTimeout(resources.app.close(), timeoutMs, 'Partial startup app close timed out')
+      : Promise.resolve(),
+    resources.postgresPool
+      ? withTimeout(
+          closePostgresPool(resources.postgresPool),
+          timeoutMs,
+          'Partial startup PostgreSQL close timed out',
+        )
+      : Promise.resolve(),
+    resources.redisClient
+      ? withTimeout(
+          closeRedisClient(resources.redisClient),
+          timeoutMs,
+          'Partial startup Redis close timed out',
+        )
+      : Promise.resolve(),
   ]);
 }

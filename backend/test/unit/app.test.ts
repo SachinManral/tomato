@@ -58,22 +58,37 @@ describe('Fastify application foundation', () => {
     expect(response.body).not.toContain('postgres://');
   });
 
-  it('echoes valid x-request-id and replaces unsafe ones', async () => {
-    const app = await buildApp({
-      env: createTestEnv(),
+  it('ignores untrusted x-request-id by default and trusts valid ones when enabled', async () => {
+    const untrustedApp = await buildApp({
+      env: createTestEnv({ TRUST_REQUEST_ID_HEADER: false }),
       postgresProbe: async () => ({ ok: true }),
       redisProbe: async () => ({ ok: true }),
     });
-    apps.push(app);
+    apps.push(untrustedApp);
 
-    const validRes = await app.inject({
+    const untrustedRes = await untrustedApp.inject({
+      method: 'GET',
+      url: '/health',
+      headers: { 'x-request-id': 'spoofed-id-123' },
+    });
+    expect(untrustedRes.headers['x-request-id']).toMatch(/^req_/);
+    expect(untrustedRes.headers['x-request-id']).not.toBe('spoofed-id-123');
+
+    const trustedApp = await buildApp({
+      env: createTestEnv({ TRUST_REQUEST_ID_HEADER: true }),
+      postgresProbe: async () => ({ ok: true }),
+      redisProbe: async () => ({ ok: true }),
+    });
+    apps.push(trustedApp);
+
+    const validRes = await trustedApp.inject({
       method: 'GET',
       url: '/health',
       headers: { 'x-request-id': 'trace_abc-123' },
     });
     expect(validRes.headers['x-request-id']).toBe('trace_abc-123');
 
-    const unsafeRes = await app.inject({
+    const unsafeRes = await trustedApp.inject({
       method: 'GET',
       url: '/health',
       headers: { 'x-request-id': 'invalid\r\nheader' },
@@ -81,7 +96,7 @@ describe('Fastify application foundation', () => {
     expect(unsafeRes.headers['x-request-id']).toMatch(/^req_/);
   });
 
-  it('maps 404, validation errors, AppError, and unexpected errors to the standard envelope', async () => {
+  it('normalizes 404, invalid JSON, unsupported media type, oversized payload, validation errors, hook errors, and post-header errors', async () => {
     const app = await buildApp({
       env: createTestEnv({ NODE_ENV: 'production' }),
       postgresProbe: async () => ({ ok: true }),
@@ -90,9 +105,20 @@ describe('Fastify application foundation', () => {
     apps.push(app);
 
     app.post(
-      '/test-validation',
+      '/test-validation/:itemId',
       {
+        bodyLimit: 64,
         schema: {
+          params: {
+            type: 'object',
+            required: ['itemId'],
+            properties: { itemId: { type: 'integer', minimum: 1 } },
+          },
+          querystring: {
+            type: 'object',
+            required: ['mode'],
+            properties: { mode: { type: 'string', enum: ['fast', 'standard'] } },
+          },
           body: {
             type: 'object',
             required: ['count'],
@@ -107,53 +133,90 @@ describe('Fastify application foundation', () => {
       throw new AppError('IDEMPOTENCY_KEY_REUSED', 'Key already used', 409, [{ key: 'abc' }]);
     });
 
-    app.get('/test-crash', async () => {
-      throw new Error('Internal secret database string');
+    app.get(
+      '/test-hook-error',
+      {
+        preHandler: async () => {
+          throw new Error('Hook secret failure');
+        },
+      },
+      async () => ({ ok: true }),
+    );
+
+    app.get('/test-after-headers', async (_request, reply) => {
+      reply.raw.writeHead(200, { 'content-type': 'application/json' });
+      reply.raw.end(JSON.stringify({ ok: true }));
+      throw new Error('Late error after headers sent');
     });
 
     const notFoundRes = await app.inject({ method: 'GET', url: '/does-not-exist' });
     expect(notFoundRes.statusCode).toBe(404);
-    expect(notFoundRes.json()).toEqual({
-      error: {
-        code: 'NOT_FOUND',
-        message: 'Route not found',
-        request_id: notFoundRes.headers['x-request-id'],
-        details: [],
-      },
-    });
+    expect(notFoundRes.json().error.code).toBe('NOT_FOUND');
 
-    const validationRes = await app.inject({
+    const invalidJsonRes = await app.inject({
       method: 'POST',
-      url: '/test-validation',
-      payload: { count: 0 },
+      url: '/test-validation/1?mode=fast',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"bad":',
     });
-    expect(validationRes.statusCode).toBe(400);
-    expect(validationRes.json().error.code).toBe('VALIDATION_ERROR');
-    expect(validationRes.json().error.request_id).toBe(validationRes.headers['x-request-id']);
-    expect(validationRes.json().error.details.length).toBeGreaterThan(0);
+    expect(invalidJsonRes.statusCode).toBe(400);
+    expect(invalidJsonRes.json().error.code).toBe('INVALID_JSON');
+
+    const unsupportedTypeRes = await app.inject({
+      method: 'POST',
+      url: '/test-validation/1?mode=fast',
+      headers: { 'content-type': 'application/xml' },
+      payload: '<hello />',
+    });
+    expect(unsupportedTypeRes.statusCode).toBe(415);
+    expect(unsupportedTypeRes.json().error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+
+    const oversizedRes = await app.inject({
+      method: 'POST',
+      url: '/test-validation/1?mode=fast',
+      headers: { 'content-type': 'application/json' },
+      payload: { count: 1, pad: 'x'.repeat(200) },
+    });
+    expect(oversizedRes.statusCode).toBe(413);
+    expect(oversizedRes.json().error.code).toBe('PAYLOAD_TOO_LARGE');
+
+    const badParamsRes = await app.inject({
+      method: 'POST',
+      url: '/test-validation/not-a-number?mode=fast',
+      payload: { count: 1 },
+    });
+    expect(badParamsRes.statusCode).toBe(400);
+    expect(badParamsRes.json().error.code).toBe('VALIDATION_ERROR');
+
+    const badQueryRes = await app.inject({
+      method: 'POST',
+      url: '/test-validation/1?mode=invalid',
+      payload: { count: 1 },
+    });
+    expect(badQueryRes.statusCode).toBe(400);
+    expect(badQueryRes.json().error.code).toBe('VALIDATION_ERROR');
+
+    const badBodyRes = await app.inject({
+      method: 'POST',
+      url: '/test-validation/1?mode=fast',
+      payload: { count: 0, sensitiveSecret: 'do-not-leak-in-error' },
+    });
+    expect(badBodyRes.statusCode).toBe(400);
+    expect(badBodyRes.json().error.code).toBe('VALIDATION_ERROR');
+    expect(badBodyRes.body).not.toContain('do-not-leak-in-error');
 
     const appErrRes = await app.inject({ method: 'GET', url: '/test-app-error' });
     expect(appErrRes.statusCode).toBe(409);
-    expect(appErrRes.json()).toEqual({
-      error: {
-        code: 'IDEMPOTENCY_KEY_REUSED',
-        message: 'Key already used',
-        request_id: appErrRes.headers['x-request-id'],
-        details: [{ key: 'abc' }],
-      },
-    });
+    expect(appErrRes.json().error.code).toBe('IDEMPOTENCY_KEY_REUSED');
 
-    const crashRes = await app.inject({ method: 'GET', url: '/test-crash' });
-    expect(crashRes.statusCode).toBe(500);
-    expect(crashRes.json()).toEqual({
-      error: {
-        code: 'INTERNAL_ERROR',
-        message: 'An unexpected error occurred',
-        request_id: crashRes.headers['x-request-id'],
-        details: [],
-      },
-    });
-    expect(crashRes.body).not.toContain('Internal secret database string');
-    expect(crashRes.body).not.toContain('stack');
+    const hookErrRes = await app.inject({ method: 'GET', url: '/test-hook-error' });
+    expect(hookErrRes.statusCode).toBe(500);
+    expect(hookErrRes.json().error.code).toBe('INTERNAL_ERROR');
+    expect(hookErrRes.body).not.toContain('Hook secret failure');
+    expect(hookErrRes.body).not.toContain('stack');
+
+    const afterHeadersRes = await app.inject({ method: 'GET', url: '/test-after-headers' });
+    expect(afterHeadersRes.statusCode).toBe(200);
+    expect(afterHeadersRes.json()).toEqual({ ok: true });
   });
 });

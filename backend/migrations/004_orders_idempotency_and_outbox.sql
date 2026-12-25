@@ -61,9 +61,11 @@ CREATE TABLE outbox (
   aggregate_id UUID NOT NULL,
   payload JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  published_at TIMESTAMPTZ,
-  CONSTRAINT uq_outbox_unpublished PRIMARY KEY (id) WHERE published_at IS NULL
+  published_at TIMESTAMPTZ
 );
+
+-- Partial unique index: only one unpublished outbox event per order
+CREATE UNIQUE INDEX idx_outbox_unpublished_per_order ON outbox (aggregate_id) WHERE published_at IS NULL;
 
 -- Indexes for performance
 CREATE INDEX idx_orders_customer ON orders (customer_id);

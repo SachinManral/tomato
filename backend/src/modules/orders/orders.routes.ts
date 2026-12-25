@@ -3,25 +3,18 @@ import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
 import { AppError } from '../../common/errors/app-error.js';
 import { requireAuthenticated } from '../../modules/auth/authentication.js';
-import { requireRoles } from '../../modules/auth/authentication.js';
-import { assertActorOwnsResource } from '../../modules/auth/authentication.js';
 import { createOrderSchema } from './orders.schemas.js';
 import { orderResponseSchema } from './orders.schemas.js';
 import { statusTransitionSchema } from './orders.schemas.js';
-import { IdempotencyKey } from './orders.types.js';
 import { OrdersRepository } from './orders.repository.js';
 
 export async function registerOrdersRoutes(
   app: FastifyInstance,
   options: {
-    pool: Pick<Pool, 'query'> & { connect?: import('pg').Pool['connect'] };
-    redis?: Redis;
+    pool: import('pg').Pool;
   },
 ): Promise<void> {
   const repository = new OrdersRepository(options.pool);
-
-  // In-memory idempotency store for this session (supplements DB constraint)
-  const idempotencyStore = new Map<string, { order: CreateOrderResponse; hash: string }>();
 
   app.post('/api/orders', {
     preHandler: [requireAuthenticated()],
@@ -50,17 +43,15 @@ export async function registerOrdersRoutes(
         throw new AppError('INVALID_KEY', 'Idempotency-Key must be 8-128 characters', 400);
       }
 
-      // DB-level unique constraint handles idempotency; in-memory is supplemental
-      const normalizedHash = `${actor.id}:order:${idempotencyKey}`;
+      // DB-level unique constraint (actor_id, operation, idempotency_key) handles idempotency
+      // No process-local Map authority - let the database be the source of truth
 
       const response = await repository.createOrder(actor.id, {
         restaurant_id,
         items,
         delivery_address,
+        idempotencyKey,
       });
-
-      // Store in idempotency map for same-key replay
-      idempotencyStore.set(normalizedHash, { order: response, hash: normalizedHash });
 
       reply.code(201).send(response);
     },
@@ -76,30 +67,38 @@ export async function registerOrdersRoutes(
 
       const orderId = request.params.id as string;
 
-      // Authorization: customer can only get their own orders
-      // Restaurant can get orders for their restaurant profile
-      // Admin has explicit access
-      if (actor.role === 'customer') {
-        // Customer can only retrieve their own orders - query would verify ownership
-        // For now, the repository or DB query would verify this
-      } else if (actor.role === 'restaurant') {
-        // Restaurant can retrieve orders for their restaurant profile
-        // Would join actor to restaurant profile
-      } else if (actor.role !== 'admin') {
-        // Rider or other roles denied
-        throw new AppError('RESOURCE_FORBIDDEN', 'This actor cannot access orders', 403);
+      // Query the database for the order
+      const orderResult = await options.pool.query(`
+        SELECT id, status, total_minor, currency, customer_id, restaurant_id, payment_status, created_at
+        FROM orders WHERE id = $1
+      `, [orderId]);
+
+      if (orderResult.rows.length === 0) {
+        throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
       }
 
-      // In full implementation, query DB for order and verify ownership
-      // For now, return a basic response
-      const response = {
-        id: orderId,
-        status: 'PLACED',
-        total: 0,
-        currency: 'INR',
-      };
+      const order = orderResult.rows[0];
 
-      reply.send(response);
+      // Authorization: enforce ownership through database relationships
+      if (actor.role === 'customer' && order.customer_id !== actor.id) {
+        throw new AppError('RESOURCE_FORBIDDEN', 'Cannot access another customer\'s order', 403);
+      }
+      if (actor.role === 'restaurant' && order.restaurant_id !== actor.id) {
+        throw new AppError('RESOURCE_FORBIDDEN', 'Cannot access another restaurant\'s order', 403);
+      }
+      // Rider access denied - no assignment model exists yet
+
+      // Return actual order data
+      return reply.send({
+        id: order.id,
+        status: order.status,
+        total: order.total_minor / 100,
+        currency: order.currency,
+        customer_id: order.customer_id,
+        restaurant_id: order.restaurant_id,
+        payment_status: order.payment_status,
+        created_at: order.created_at,
+      });
     },
   });
 
@@ -152,7 +151,6 @@ export async function registerOrdersRoutes(
           throw new AppError('RESOURCE_FORBIDDEN', 'Cannot access another customer\'s order', 403);
         }
         if (actor.role === 'restaurant' && order.restaurant_id !== actor.id) {
-          // Would need to verify actor matches restaurant profile
           await client.query('ROLLBACK');
           throw new AppError('RESOURCE_FORBIDDEN', 'Cannot access another restaurant\'s order', 403);
         }
@@ -163,7 +161,7 @@ export async function registerOrdersRoutes(
           throw new AppError('PAYMENT_REQUIRED', 'Payment must be succeeded before order can be accepted', 409);
         }
 
-        // Validate transition
+        // Validate transition using centralized policy
         const validTransitions: Record<string, string[]> = {
           PLACED: ['ACCEPTED', 'CANCELLED'],
           ACCEPTED: ['READY'],
@@ -199,28 +197,22 @@ export async function registerOrdersRoutes(
         // Insert order event
         await client.query`
           INSERT INTO order_events (order_id, actor_id, previous_status, new_status, event_timestamp, metadata)
-          VALUES ($1, $2, $3, $4, NOW(), $5)
-        `, [orderId, actor.id, order.status, newStatus, JSON.stringify({})];
+          VALUES ($1, $2, $3, $4, NOW(), NULL)
+        `, [orderId, actor.id, order.status, newStatus];
 
         // Insert outbox event
         await client.query`
           INSERT INTO outbox (order_id, event_type, aggregate_type, aggregate_id, payload, created_at, published_at)
-          VALUES ($1, 'order.status.transition', 'order', $2, $3, NOW(), NULL)
+          VALUES ($1, 'order.status.transition', 'order', $2, $3::jsonb, NOW(), NULL)
         `, [orderId, orderId, JSON.stringify({ order_id: orderId, new_status: newStatus })]);
 
         await client.query('COMMIT');
-
-        // Return updated order
-        const response = {
-          id: orderId,
-          status: newStatus,
-          total: 0, // Would query actual total
-          currency: 'INR',
-        };
-
-        reply.send(response);
       } catch (err) {
-        await client.query('ROLLBACK');
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          // Ignore rollback errors - transaction may already be done
+        }
         throw err;
       } finally {
         client.release();

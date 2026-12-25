@@ -34,7 +34,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
     expect(verified.applied).toHaveLength(6);
-    expect(verified.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005']);
+    expect(verified.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005', '006']);
 
     const tablesResult = await pool.query<{ tablename: string }>(
       `SELECT tablename FROM pg_tables WHERE schemaname = $1 ORDER BY tablename`,

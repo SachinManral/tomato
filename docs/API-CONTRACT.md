@@ -85,7 +85,6 @@ The `lat`/`lng` properties are required; additional telemetry is optional. Enfor
 
 - Path: `POST /api/payments/webhook`.
 - Header: `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256>`.
-- Signed message bytes: UTF-8 `${t}.${rawRequestBody}`.
 - Secret env var: `PAYMENT_WEBHOOK_SECRET`. Its value belongs exclusively in deployment secrets; never publish it in a repository, example file, or client bundle. Production requires at least 32 characters of signing material.
 - Timestamp tolerance: `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` defaults to 300 seconds and accepts configured values from 1 to 900 seconds.
 - Signed message bytes: the exact UTF-8 byte sequence `${t}.${rawRequestBody}`; the handler captures the route body as bytes and verifies it before JSON parsing.

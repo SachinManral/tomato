@@ -169,10 +169,10 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | JWT authentication, roles and evaluator actors (Phase 2) | Verified; CI run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
 | Order lifecycle, trusted pricing and idempotency (Phase 3) | Verified on `main`; covered by current full CI |
 | Signed payment webhook, replay ledger and payment gate (Phase 4) | Verified on `main`; covered by current full CI |
-| Rider location ingestion and presence (Phase 5) | CI-verified on `feat/phase-5-rider-location-presence`; PR [#17](https://github.com/SachinManral/tomato/pull/17) is open and unmerged |
-| PostGIS eligible-rider candidate query | Implemented on Phase 5 branch; performance benchmark pending |
-| Pending rider-offer storage and read API | Implemented on Phase 5 branch; dispatch offer creation/acceptance belongs to Phase 6 |
-| Capacity reservation, offer expiry progression and async dispatch | Not implemented; Phase 6 |
+| Rider location ingestion and presence (Phase 5) | Verified on `main` (PR [#17](https://github.com/SachinManral/tomato/pull/17) merged) |
+| PostGIS eligible-rider candidate query | Verified on `main`; performance benchmark pending |
+| Pending rider-offer storage and read API | Verified on `main` |
+| Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Implemented on `feat/phase-6-async-dispatch`; awaiting CI verification |
 | SSE tracking and ETA | Not implemented |
 | AI support endpoint and tools | Interface scaffold only; end-to-end support not implemented |
 | Frontend dashboard | Static operations UI scaffold; not connected to live APIs |

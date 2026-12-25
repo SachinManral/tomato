@@ -1,9 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createShutdownHandler } from '../../src/common/utils/lifecycle.js';
+import { TimeoutError, withTimeout } from '../../src/common/utils/timeout.js';
 import { checkPostgresReadiness } from '../../src/plugins/postgres.js';
 import { checkRedisReadiness, closeRedisClient } from '../../src/plugins/redis.js';
 import { startServer } from '../../src/server.js';
 import { createTestEnv } from '../helpers/test-env.js';
+
+describe('withTimeout safety', () => {
+  it('observes late rejections after timeout without causing unhandled rejections', async () => {
+    const onLateError = vi.fn();
+    let rejectLate!: (err: Error) => void;
+    const slowPromise = new Promise<string>((_resolve, reject) => {
+      rejectLate = reject;
+    });
+
+    await expect(withTimeout(slowPromise, 20, 'Timed out', onLateError)).rejects.toBeInstanceOf(
+      TimeoutError,
+    );
+
+    rejectLate(new Error('Late rejection'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(onLateError).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('dependency readiness probes', () => {
   it('checks PostgreSQL readiness with bounded timeout', async () => {
@@ -96,14 +115,61 @@ describe('server startup and graceful shutdown lifecycle', () => {
     expect(poolEnd).toHaveBeenCalledTimes(1);
     expect(redisQuit).toHaveBeenCalledTimes(1);
     expect(onExit).toHaveBeenCalledWith(0);
-
-    // Ensure default shutdown returned by startServer is also callable
     expect(typeof shutdown).toBe('function');
   });
 
-  it('cleans up partial startup resources when listen fails', async () => {
+  it('closes dependencies independently even if Fastify close or another dependency fails or hangs', async () => {
+    const poolEnd = vi.fn().mockRejectedValue(new Error('PG close failed'));
+    const redisQuit = vi.fn().mockResolvedValue('OK');
+    const onExit = vi.fn();
+    const fakeApp = {
+      close: vi.fn().mockRejectedValue(new Error('Fastify close failed')),
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    };
+
+    const handler = createShutdownHandler({
+      app: fakeApp as never,
+      postgresPool: { end: poolEnd },
+      redisClient: { status: 'ready', quit: redisQuit, disconnect: vi.fn() },
+      shutdownTimeoutMs: 1000,
+      onExit,
+    });
+
+    await handler('SIGTERM');
+    expect(fakeApp.close).toHaveBeenCalledTimes(1);
+    expect(poolEnd).toHaveBeenCalledTimes(1);
+    expect(redisQuit).toHaveBeenCalledTimes(1);
+    expect(onExit).toHaveBeenCalledWith(1);
+
+    const hangingPoolEnd = vi.fn(() => new Promise<void>(() => {}));
+    const hangingHandler = createShutdownHandler({
+      postgresPool: { end: hangingPoolEnd },
+      redisClient: { status: 'ready', quit: vi.fn().mockResolvedValue('OK'), disconnect: vi.fn() },
+      shutdownTimeoutMs: 500,
+      onExit: vi.fn(),
+    });
+    await hangingHandler('SIGINT');
+  });
+
+  it('cleans up partial startup resources when createRedis fails or listen fails', async () => {
     const poolEnd = vi.fn().mockResolvedValue(undefined);
     const redisQuit = vi.fn().mockResolvedValue('OK');
+
+    await expect(
+      startServer({
+        env: createTestEnv(),
+        createPool: () => ({
+          query: vi.fn().mockResolvedValue({ rows: [] }),
+          end: poolEnd,
+        }),
+        createRedis: () => {
+          throw new Error('Redis factory failed');
+        },
+      }),
+    ).rejects.toThrow('Redis factory failed');
+    expect(poolEnd).toHaveBeenCalledTimes(1);
+
+    poolEnd.mockClear();
 
     await expect(
       startServer({

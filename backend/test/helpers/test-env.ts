@@ -21,6 +21,7 @@ export function createTestEnv(overrides: Partial<Env> = {}): Env {
     PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret-16',
     PAYMENT_WEBHOOK_TOLERANCE_SECONDS: 300,
     EVAL_ENABLED: false,
+    TRUST_REQUEST_ID_HEADER: false,
     DISPATCH_RADIUS_METERS: 5000,
     OFFER_TTL_SECONDS: 30,
     RIDER_OFFLINE_AFTER_SECONDS: 60,

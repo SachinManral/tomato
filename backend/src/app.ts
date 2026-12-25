@@ -27,7 +27,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const app = Fastify({
     logger: options.logger === false ? false : buildLoggerOptions(env),
     requestIdHeader: false,
-    genReqId: (req) => resolveRequestId(req.headers[REQUEST_ID_HEADER]),
+    genReqId: (req) =>
+      resolveRequestId(req.headers[REQUEST_ID_HEADER], {
+        trustExternal: env.TRUST_REQUEST_ID_HEADER,
+      }),
   });
 
   app.addHook('onSend', async (request, reply) => {

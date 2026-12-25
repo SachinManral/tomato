@@ -18,8 +18,33 @@ interface ValidationIssue {
 
 function isFastifyValidationError(
   error: FastifyError | Error,
-): error is FastifyError & { validation: ValidationIssue[] } {
+): error is FastifyError & { validation: ValidationIssue[]; validationContext?: string } {
   return 'validation' in error && Array.isArray(error.validation);
+}
+
+function mapFastifyClientErrorCode(
+  error: FastifyError,
+  statusCode: number,
+): {
+  code: string;
+  message: string;
+} {
+  switch (error.code) {
+    case 'FST_ERR_CTP_INVALID_JSON_BODY':
+      return { code: 'INVALID_JSON', message: 'Malformed JSON request body' };
+    case 'FST_ERR_CTP_INVALID_MEDIA_TYPE':
+      return { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported content type' };
+    case 'FST_ERR_CTP_BODY_TOO_LARGE':
+      return { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload too large' };
+    default:
+      if (statusCode === 415) {
+        return { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported content type' };
+      }
+      if (statusCode === 413) {
+        return { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload too large' };
+      }
+      return { code: 'REQUEST_ERROR', message: error.message || 'Invalid request' };
+  }
 }
 
 export function registerErrorHandler(app: FastifyInstance): void {
@@ -36,6 +61,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
   });
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
+    if (reply.sent || reply.raw.headersSent) {
+      request.log.error({ err: error }, 'Error occurred after response headers were sent');
+      return;
+    }
+
     if (error instanceof AppError) {
       if (error.statusCode >= 500) {
         request.log.error({ err: error }, 'Application error');
@@ -52,7 +82,9 @@ export function registerErrorHandler(app: FastifyInstance): void {
     }
 
     if (isFastifyValidationError(error)) {
+      const location = error.validationContext ?? 'request';
       const details = error.validation.map((issue) => ({
+        location,
         path: issue.instancePath || issue.schemaPath || '',
         message: issue.message ?? 'Invalid value',
       }));
@@ -73,12 +105,22 @@ export function registerErrorHandler(app: FastifyInstance): void {
 
     if (isServerError) {
       request.log.error({ err: error }, 'Request failed');
+      const body: ErrorEnvelope = {
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'An unexpected error occurred',
+          request_id: request.id,
+          details: [],
+        },
+      };
+      return reply.status(statusCode).send(body);
     }
 
+    const mapped = mapFastifyClientErrorCode(error as FastifyError, statusCode);
     const body: ErrorEnvelope = {
       error: {
-        code: isServerError ? 'INTERNAL_ERROR' : 'REQUEST_ERROR',
-        message: isServerError ? 'An unexpected error occurred' : error.message,
+        code: mapped.code,
+        message: mapped.message,
         request_id: request.id,
         details: [],
       },

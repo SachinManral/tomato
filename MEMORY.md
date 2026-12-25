@@ -41,13 +41,14 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 
 ## Current state (2026-12-25)
 
-- **Phase 0 backend foundation implemented** on branch `feat/backend-phase-0-foundation`:
+- **Phase 0 & Phase 0.1 stabilization implemented** on branch `fix/phase-0-stabilization`:
   - Strict TypeScript (`tsconfig.json` for `src/`, `tsconfig.typecheck.json` for `src/` + `test/`), ESLint 9 flat config, Prettier, Vitest + V8 coverage, and `backend/package-lock.json`.
-  - Centralized Zod environment validation (`src/config/env.ts`) with safe boolean parsing for `EVAL_ENABLED`, URL/protocol checks, production placeholder secret rejection, and no import-time `process.env` side effects.
-  - Fastify application factory (`src/app.ts`) separated from `src/server.ts`, with `x-request-id` correlation, Pino log redaction (`src/config/logger.ts`), standard error envelope (`src/common/middleware/error-handler.ts`), `/health` liveness, and `/ready` dependency readiness.
-  - PostgreSQL (`src/plugins/postgres.ts`) and Redis (`src/plugins/redis.ts`) pool/client factories with bounded readiness probes and deterministic graceful shutdown + partial-startup cleanup (`src/common/utils/lifecycle.ts`).
-  - Unit, API (Fastify `inject`), and lifecycle tests in `backend/test/unit/`, plus integration test scaffold in `backend/test/integration/infra.test.ts` and updated CI workflow (`.github/workflows/ci.yml`).
-- **Remaining limitations:** Domain modules (auth, orders, payments, riders, dispatch, SSE, AI support) and DB migrations are not implemented yet (Phase 1+); live Docker Compose verification requires a running Docker daemon.
+  - Centralized Zod environment validation (`src/config/env.ts`) with safe boolean parsing (`EVAL_ENABLED`, `TRUST_REQUEST_ID_HEADER`), URL/protocol checks, production placeholder secret rejection, and no import-time `process.env` side effects.
+  - Fastify application factory (`src/app.ts`) separated from `src/server.ts`, with untrusted-by-default `x-request-id` correlation (`TRUST_REQUEST_ID_HEADER=false`), runtime-verified Pino log & query-string redaction (`src/config/logger.ts`), hardened error normalization (`src/common/middleware/error-handler.ts`), `/health` liveness, and `/ready` dependency readiness.
+  - PostgreSQL (`src/plugins/postgres.ts`) and Redis (`src/plugins/redis.ts`) pool/client factories with bounded readiness probes, late-rejection-safe timeouts (`src/common/utils/timeout.ts`), independent shutdown cleanup, and partial-startup cleanup (`src/common/utils/lifecycle.ts`).
+  - Frontend dependency conflict resolved by removing unused deferred 3D packages (`@react-three/fiber`, `@react-three/drei`, `three`, `@types/three`) and fixing CSS syntax errors in `frontend/src/app/globals.css`; `frontend/` `npm ci`, `typecheck`, and `next build` pass.
+  - Dependency security triage documented in `docs/DEPENDENCY-SECURITY.md`.
+- **Remaining limitations:** Domain modules (auth, orders, payments, riders, dispatch, SSE, AI support) and DB migrations are not implemented yet (Phase 1+); local Docker daemon was not running on this host so live Postgres/PostGIS & Redis integration tests await CI / Docker run.
 
 ## Known open questions to resolve during implementation
 

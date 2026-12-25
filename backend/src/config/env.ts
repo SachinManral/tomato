@@ -68,6 +68,7 @@ export const envSchema = z
       .min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 characters'),
     PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().positive().default(300),
     EVAL_ENABLED: booleanFromEnv(false),
+    TRUST_REQUEST_ID_HEADER: booleanFromEnv(false),
     DISPATCH_RADIUS_METERS: z.coerce.number().positive().default(5000),
     OFFER_TTL_SECONDS: z.coerce.number().int().positive().default(30),
     RIDER_OFFLINE_AFTER_SECONDS: z.coerce.number().int().positive().default(60),

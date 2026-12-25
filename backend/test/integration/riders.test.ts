@@ -264,11 +264,12 @@ describe('Phase 5 rider location and presence integration', () => {
     const activeOfferId = randomUUID();
 
     await pool.query(
-      `INSERT INTO rider_offers (id, order_id, rider_actor_id, status, expires_at)
+      `INSERT INTO rider_offers
+         (id, order_id, rider_actor_id, status, created_at, expires_at)
        VALUES
-         ($1, $2, $3, 'PENDING', NOW() + INTERVAL '5 minutes'),
-         ($4, $5, $3, 'PENDING', NOW() - INTERVAL '1 second'),
-         ($6, $7, $3, 'ACCEPTED', NOW() + INTERVAL '5 minutes')`,
+         ($1, $2, $3, 'PENDING', NOW(), NOW() + INTERVAL '5 minutes'),
+         ($4, $5, $3, 'PENDING', NOW() - INTERVAL '2 minutes', NOW() - INTERVAL '1 minute'),
+         ($6, $7, $3, 'ACCEPTED', NOW(), NOW() + INTERVAL '5 minutes')`,
       [
         activeOfferId,
         activeOrderId,

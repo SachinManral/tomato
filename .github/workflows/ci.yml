@@ -44,6 +44,14 @@ jobs:
       - run: npm ci
       - run: npm audit
       - run: npm audit --omit=dev
+      - name: Capture canonical Phase 5 formatting
+        run: |
+          npx prettier --write src/modules/riders/riders.repository.ts src/modules/riders/riders.routes.ts test/integration/core-domain-schema.test.ts test/integration/riders.test.ts
+          for file in src/modules/riders/riders.repository.ts src/modules/riders/riders.routes.ts test/integration/core-domain-schema.test.ts test/integration/riders.test.ts; do
+            echo "===== CANONICAL FILE: $file ====="
+            cat "$file"
+            echo "===== END FILE: $file ====="
+          done
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck

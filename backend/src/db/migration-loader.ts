@@ -21,6 +21,7 @@ export class MigrationError extends Error {
       | 'MIGRATION_CHECKSUM_MISMATCH'
       | 'MIGRATION_MISSING_FROM_DISK'
       | 'MIGRATION_FAILED'
+      | 'MIGRATION_LOCK_TIMEOUT'
       | 'MIGRATION_VERIFICATION_FAILED'
       | 'UNSAFE_RESET_BLOCKED',
     message: string,

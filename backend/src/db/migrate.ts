@@ -9,7 +9,14 @@ import {
   type MigrationFile,
 } from './migration-loader.js';
 
-export const MIGRATION_ADVISORY_LOCK_KEY = '74616d61746f01';
+/**
+ * Two-integer PostgreSQL advisory lock key (namespace + lock ID).
+ * 1953459553 = ASCII 'toma' as signed 32-bit integer.
+ */
+export const MIGRATION_ADVISORY_LOCK_KEY = {
+  namespace: 1953459553,
+  lockId: 1,
+} as const;
 
 export interface AppliedMigrationRecord {
   version: string;
@@ -24,6 +31,7 @@ export interface RunMigrationsOptions {
   migrationsDir?: string;
   schema?: string;
   lockTimeoutMs?: number;
+  lockPollIntervalMs?: number;
   statementTimeoutMs?: number;
 }
 
@@ -36,7 +44,46 @@ export function getDefaultMigrationsDir(): string {
   return path.resolve(import.meta.dirname, '../../migrations');
 }
 
-async function ensureMigrationsTable(client: PoolClient, schema: string): Promise<void> {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+}
+
+async function acquireAdvisoryLock(
+  client: Pick<PoolClient, 'query'>,
+  timeoutMs: number,
+  pollIntervalMs: number,
+): Promise<void> {
+  const deadline = Date.now() + Math.max(50, timeoutMs);
+  const interval = Math.max(10, pollIntervalMs);
+
+  while (true) {
+    const res = await client.query<{ acquired: boolean }>(
+      'SELECT pg_try_advisory_lock($1::int4, $2::int4) AS acquired',
+      [MIGRATION_ADVISORY_LOCK_KEY.namespace, MIGRATION_ADVISORY_LOCK_KEY.lockId],
+    );
+    if (res.rows[0]?.acquired === true) {
+      return;
+    }
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw new MigrationError(
+        'MIGRATION_LOCK_TIMEOUT',
+        `Timed out waiting ${timeoutMs}ms to acquire migration advisory lock`,
+      );
+    }
+
+    await sleep(Math.min(interval, remaining));
+  }
+}
+
+async function ensureMigrationsTable(
+  client: Pick<PoolClient, 'query'>,
+  schema: string,
+): Promise<void> {
   await client.query(`
     CREATE TABLE IF NOT EXISTS "${schema}".schema_migrations (
       version TEXT PRIMARY KEY,
@@ -79,6 +126,7 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<RunM
   const schema = assertValidSchemaName(options.schema ?? 'public');
   const migrationsDir = options.migrationsDir ?? getDefaultMigrationsDir();
   const lockTimeoutMs = options.lockTimeoutMs ?? 10000;
+  const lockPollIntervalMs = options.lockPollIntervalMs ?? 50;
   const statementTimeoutMs = options.statementTimeoutMs ?? 60000;
 
   const diskMigrations = await loadMigrations(migrationsDir);
@@ -90,7 +138,8 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<RunM
     await client.query(
       `SET statement_timeout = '${Math.max(1000, Math.trunc(statementTimeoutMs))}ms'`,
     );
-    await client.query('SELECT pg_advisory_lock($1::bigint)', [MIGRATION_ADVISORY_LOCK_KEY]);
+
+    await acquireAdvisoryLock(client, lockTimeoutMs, lockPollIntervalMs);
     lockAcquired = true;
 
     await ensureMigrationsTable(client, schema);
@@ -154,7 +203,10 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<RunM
   } finally {
     if (lockAcquired) {
       try {
-        await client.query('SELECT pg_advisory_unlock($1::bigint)', [MIGRATION_ADVISORY_LOCK_KEY]);
+        await client.query('SELECT pg_advisory_unlock($1::int4, $2::int4)', [
+          MIGRATION_ADVISORY_LOCK_KEY.namespace,
+          MIGRATION_ADVISORY_LOCK_KEY.lockId,
+        ]);
       } catch {
         // Ignore unlock errors on broken connections; session termination releases the lock.
       }

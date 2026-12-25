@@ -158,3 +158,8 @@ Maintain a dated, factual log here. Record tool name, task, files affected, and 
 The supplied Premium Website Workflow PDF (pages 1–8) recommends visual research, a deliberate stack, generating/compressing 3D assets, building structure before motion/polish, reusing a few strong components, and adding only the backend the product needs. Tomato Live applies those principles to a product dashboard: map and operational data remain primary; 3D is optional and progressively loaded.
 
 The referenced `alagappan567` GitHub profile includes public projects such as `cafe-3d-scroll`, `travel-agency`, and `fanta`. The inspiration is limited to polished visual craft, scroll/motion quality and immersive presentation patterns; no source code or assets are copied.
+
+
+## Backend-first delivery and Agile process
+
+Development is backend-first. Follow the phased implementation scope and release gates in [docs/ROADMAP.md](docs/ROADMAP.md), and the iteration process, Definition of Ready/Done, testing policy and security/performance checklists in [docs/AGILE-METHODOLOGY.md](docs/AGILE-METHODOLOGY.md). The repository is a scaffold until the corresponding phase exit criteria have been demonstrated by tests and recorded evidence.

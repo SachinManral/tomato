@@ -23,7 +23,7 @@ The backend dependency audit was rerun after package installation. It found no r
 
 ## Frontend dependencies
 
-Phase 2 did not change frontend dependencies. The prior frontend audit recorded two findings in the `next@15.5.31`/bundled PostCSS chain (one moderate, one high; advisories listed in the previous assessment). No new frontend audit was run as part of this backend-only phase. Re-run `npm audit` from `frontend/` before a frontend release and evaluate the documented Next.js major upgrade separately.
+Phase 2 did not change frontend dependencies. Fresh `npm audit` and `npm audit --omit=dev` runs from `frontend/` report **2 vulnerabilities (1 moderate, 1 high)** in `postcss@8.4.31`, pulled by `next@15.5.31`. The findings are GHSA-qx2v-qp2m-jg93, GHSA-6g55-p6wh-862q, GHSA-fxqj-rqcc-2cmp, and GHSA-r28c-9q8g-f849. npm reports the fix through `next@16.5.3`, a major upgrade; that frontend migration remains separate from Phase 2. Current CSS inputs are repository-controlled, but the advisories remain open and must be addressed before frontend release.
 
 ## Transport security
 

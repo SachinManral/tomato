@@ -4,7 +4,8 @@
 
 - **Naming:** `NNN_snake_case_description.sql` (e.g., `001_enable_extensions.sql`). Duplicate version numbers are rejected.
 - **Coordinate Reference System:** WGS 84 (`SRID 4326`) using `GEOGRAPHY(Point, 4326)` for distance/proximity queries in meters.
-- **Timestamps:** All timestamps are stored in UTC (`TIMESTAMPTZ`).
+- **Timestamps:** All timestamps are stored in UTC (`TIMESTAMPTZ` with `DEFAULT NOW()`).
+- **Schema isolation:** `runMigrations` sets `SET search_path TO "<schema>", public` before executing migration SQL and `RESET search_path` in `finally`, so unqualified tables are created in the configured schema while `public` PostGIS types remain resolvable.
 - **Line endings:** Normalized to LF before computing SHA-256 checksums.
 
 ## Execution Guarantees

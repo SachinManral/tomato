@@ -403,5 +403,7 @@ A phase is not considered complete because files exist or a coding agent says it
 
 ## 6. Current status
 
-All phases in this plan begin as **not started** unless separate implementation evidence is recorded. The current repository is a scaffold with documentation, contracts, selected utilities and a frontend shell; it is not a completed dispatch backend.
+- **Phase 0 & 0.1 (Engineering baseline & stabilization):** Merged and verified on `main` (CI run #19 passed).
+- **Phase 1A & 1A.1 (PostgreSQL/PostGIS migration infrastructure):** Merged and verified on `main` (CI run #19 passed).
+- **Phase 1B+ (Domain schema, APIs, dispatch, tracking, support):** In progress (`002_core_actors_restaurants_riders_catalog.sql` implemented on `feat/phase-1b-core-domain-schema`); orders, payments, locations, dispatch, SSE, and AI support are not implemented yet.
 

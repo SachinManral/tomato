@@ -90,7 +90,7 @@ async function ensureMigrationsTable(
       name TEXT NOT NULL,
       checksum TEXT NOT NULL,
       execution_ms INTEGER NOT NULL CHECK (execution_ms >= 0),
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC')
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 }
@@ -142,6 +142,7 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<RunM
     await acquireAdvisoryLock(client, lockTimeoutMs, lockPollIntervalMs);
     lockAcquired = true;
 
+    await client.query(`SET search_path TO "${schema}", public`);
     await ensureMigrationsTable(client, schema);
 
     const existing = await client.query<AppliedMigrationRecord>(
@@ -202,6 +203,11 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<RunM
     };
   } finally {
     if (lockAcquired) {
+      try {
+        await client.query('RESET search_path');
+      } catch {
+        // Ignore search_path reset errors on broken connections.
+      }
       try {
         await client.query('SELECT pg_advisory_unlock($1::int4, $2::int4)', [
           MIGRATION_ADVISORY_LOCK_KEY.namespace,

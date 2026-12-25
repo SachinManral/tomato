@@ -8,7 +8,11 @@ import {
   loadMigrations,
   MigrationError,
 } from '../../src/db/migration-loader.js';
-import { MIGRATION_ADVISORY_LOCK_KEY, runMigrations } from '../../src/db/migrate.js';
+import {
+  getDefaultMigrationsDir,
+  MIGRATION_ADVISORY_LOCK_KEY,
+  runMigrations,
+} from '../../src/db/migrate.js';
 import { getMigrationStatus, verifyMigrations } from '../../src/db/migration-status.js';
 import { assertDevResetAllowed, resetDevDatabase } from '../../src/db/reset-dev.js';
 import { withTransaction } from '../../src/plugins/postgres.js';
@@ -117,14 +121,29 @@ describe('migration loader and validation', () => {
     };
     const pool = { connect: vi.fn().mockResolvedValue(client) };
 
-    const result = await runMigrations({ pool: pool as never, migrationsDir: dir });
+    const result = await runMigrations({
+      pool: pool as never,
+      migrationsDir: dir,
+      schema: 'custom_app',
+    });
     expect(result.applied).toHaveLength(1);
     expect(result.applied[0]?.version).toBe('001');
     expect(queries.some((q) => q.includes('pg_try_advisory_lock($1::int4, $2::int4)'))).toBe(true);
+    expect(queries).toContain('SET search_path TO "custom_app", public');
+    expect(queries.some((q) => q.includes('applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()'))).toBe(
+      true,
+    );
     expect(queries).toContain('BEGIN');
     expect(queries).toContain('COMMIT');
+    expect(queries).toContain('RESET search_path');
     expect(queries.some((q) => q.includes('pg_advisory_unlock($1::int4, $2::int4)'))).toBe(true);
     expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads repository migrations including 002_core_actors_restaurants_riders_catalog.sql', async () => {
+    const repoMigrations = await loadMigrations(getDefaultMigrationsDir());
+    expect(repoMigrations.map((m) => m.version)).toEqual(['001', '002']);
+    expect(repoMigrations[1]?.filename).toBe('002_core_actors_restaurants_riders_catalog.sql');
   });
 
   it('times out bounded advisory lock acquisition without running migrations or unlocking', async () => {

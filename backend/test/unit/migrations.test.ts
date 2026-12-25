@@ -8,9 +8,9 @@ import {
   loadMigrations,
   MigrationError,
 } from '../../src/db/migration-loader.js';
-import { runMigrations } from '../../src/db/migrate.js';
+import { MIGRATION_ADVISORY_LOCK_KEY, runMigrations } from '../../src/db/migrate.js';
 import { getMigrationStatus, verifyMigrations } from '../../src/db/migration-status.js';
-import { assertDevResetAllowed } from '../../src/db/reset-dev.js';
+import { assertDevResetAllowed, resetDevDatabase } from '../../src/db/reset-dev.js';
 import { withTransaction } from '../../src/plugins/postgres.js';
 
 describe('migration loader and validation', () => {
@@ -26,6 +26,14 @@ describe('migration loader and validation', () => {
     return dir;
   }
 
+  it('uses a valid two-integer PostgreSQL advisory lock key', () => {
+    expect(Number.isInteger(MIGRATION_ADVISORY_LOCK_KEY.namespace)).toBe(true);
+    expect(Number.isInteger(MIGRATION_ADVISORY_LOCK_KEY.lockId)).toBe(true);
+    expect(MIGRATION_ADVISORY_LOCK_KEY.namespace).toBeGreaterThan(0);
+    expect(MIGRATION_ADVISORY_LOCK_KEY.namespace).toBeLessThanOrEqual(2147483647);
+    expect(MIGRATION_ADVISORY_LOCK_KEY.lockId).toBeGreaterThan(0);
+  });
+
   it('validates PostgreSQL schema names against strict allowlist', () => {
     expect(assertValidSchemaName('public')).toBe('public');
     expect(assertValidSchemaName('tomato_app_1')).toBe('tomato_app_1');
@@ -38,6 +46,29 @@ describe('migration loader and validation', () => {
     const lf = 'SELECT 1;\nSELECT 2;\n';
     const crlf = 'SELECT 1;\r\nSELECT 2;\r\n';
     expect(computeMigrationChecksum(lf)).toBe(computeMigrationChecksum(crlf));
+  });
+
+  it('handles an empty migrations directory cleanly', async () => {
+    const dir = await makeTempMigrationsDir();
+    const loaded = await loadMigrations(dir);
+    expect(loaded).toEqual([]);
+
+    const client = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: true }] };
+        }
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    };
+
+    const res = await runMigrations({
+      pool: { connect: vi.fn().mockResolvedValue(client) } as never,
+      migrationsDir: dir,
+    });
+    expect(res).toEqual({ applied: [], alreadyAppliedCount: 0 });
+    expect(client.release).toHaveBeenCalledTimes(1);
   });
 
   it('loads migrations in numeric order and detects no-transaction directive', async () => {
@@ -69,7 +100,7 @@ describe('migration loader and validation', () => {
     });
   });
 
-  it('acquires advisory lock, commits transactional migrations, and releases lock', async () => {
+  it('acquires two-int advisory lock, commits transactional migrations, and releases lock', async () => {
     const dir = await makeTempMigrationsDir();
     await writeFile(path.join(dir, '001_init.sql'), 'SELECT 1;\n');
 
@@ -77,8 +108,8 @@ describe('migration loader and validation', () => {
     const client = {
       query: vi.fn(async (sql: string) => {
         queries.push(sql.trim());
-        if (sql.includes('FROM "public".schema_migrations')) {
-          return { rows: [] };
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: true }] };
         }
         return { rows: [] };
       }),
@@ -89,14 +120,44 @@ describe('migration loader and validation', () => {
     const result = await runMigrations({ pool: pool as never, migrationsDir: dir });
     expect(result.applied).toHaveLength(1);
     expect(result.applied[0]?.version).toBe('001');
-    expect(queries.some((q) => q.includes('pg_advisory_lock'))).toBe(true);
+    expect(queries.some((q) => q.includes('pg_try_advisory_lock($1::int4, $2::int4)'))).toBe(true);
     expect(queries).toContain('BEGIN');
     expect(queries).toContain('COMMIT');
-    expect(queries.some((q) => q.includes('pg_advisory_unlock'))).toBe(true);
+    expect(queries.some((q) => q.includes('pg_advisory_unlock($1::int4, $2::int4)'))).toBe(true);
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('rolls back failed migration, does not record it, and still unlocks advisory lock', async () => {
+  it('times out bounded advisory lock acquisition without running migrations or unlocking', async () => {
+    const dir = await makeTempMigrationsDir();
+    await writeFile(path.join(dir, '001_init.sql'), 'SELECT 1;\n');
+
+    const queries: string[] = [];
+    const client = {
+      query: vi.fn(async (sql: string) => {
+        queries.push(sql.trim());
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: false }] };
+        }
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    };
+
+    await expect(
+      runMigrations({
+        pool: { connect: vi.fn().mockResolvedValue(client) } as never,
+        migrationsDir: dir,
+        lockTimeoutMs: 60,
+        lockPollIntervalMs: 15,
+      }),
+    ).rejects.toMatchObject({ code: 'MIGRATION_LOCK_TIMEOUT' });
+
+    expect(queries.some((q) => q.includes('pg_advisory_unlock'))).toBe(false);
+    expect(queries.some((q) => q.includes('schema_migrations'))).toBe(false);
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back failed transactional migration, does not record it, and still unlocks advisory lock', async () => {
     const dir = await makeTempMigrationsDir();
     await writeFile(path.join(dir, '001_bad.sql'), 'INVALID SQL SYNTAX;\n');
 
@@ -104,6 +165,9 @@ describe('migration loader and validation', () => {
     const client = {
       query: vi.fn(async (sql: string) => {
         queries.push(sql.trim());
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: true }] };
+        }
         if (sql.includes('INVALID SQL SYNTAX')) {
           throw new Error('syntax error at or near "INVALID"');
         }
@@ -122,12 +186,50 @@ describe('migration loader and validation', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
+  it('runs non-transactional migrations without BEGIN/COMMIT and does not record on failure', async () => {
+    const dir = await makeTempMigrationsDir();
+    await writeFile(
+      path.join(dir, '001_notx.sql'),
+      '-- migration: no-transaction\nCREATE INDEX CONCURRENTLY idx_fail ON missing(id);\n',
+    );
+
+    const queries: string[] = [];
+    const client = {
+      query: vi.fn(async (sql: string) => {
+        queries.push(sql.trim());
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: true }] };
+        }
+        if (sql.includes('CREATE INDEX CONCURRENTLY')) {
+          throw new Error('relation "missing" does not exist');
+        }
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    };
+
+    await expect(
+      runMigrations({
+        pool: { connect: vi.fn().mockResolvedValue(client) } as never,
+        migrationsDir: dir,
+      }),
+    ).rejects.toMatchObject({ code: 'MIGRATION_FAILED' });
+
+    expect(queries).not.toContain('BEGIN');
+    expect(queries).not.toContain('COMMIT');
+    expect(queries.some((q) => q.includes('INSERT INTO'))).toBe(false);
+    expect(queries.some((q) => q.includes('pg_advisory_unlock'))).toBe(true);
+  });
+
   it('detects checksum mismatch and missing migration files', async () => {
     const dir = await makeTempMigrationsDir();
     await writeFile(path.join(dir, '001_init.sql'), 'SELECT 1;\n');
 
     const mismatchClient = {
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: true }] };
+        }
         if (sql.includes('FROM "public".schema_migrations')) {
           return {
             rows: [
@@ -179,34 +281,68 @@ describe('migration loader and validation', () => {
     });
   });
 
-  it('blocks dev database reset in production, without opt-in, or on non-local hosts', () => {
-    expect(() =>
-      assertDevResetAllowed(
-        { NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
-        { ALLOW_DEV_DB_RESET: 'true' },
-      ),
-    ).toThrow(MigrationError);
+  it('enforces reset safety at both assertDevResetAllowed and resetDevDatabase boundary', async () => {
+    const querySpy = vi.fn();
+    const fakePool = { query: querySpy, connect: vi.fn() };
+
+    await expect(
+      resetDevDatabase({
+        pool: fakePool as never,
+        env: { NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+        rawEnv: { ALLOW_DEV_DB_RESET: 'true' },
+      }),
+    ).rejects.toMatchObject({ code: 'UNSAFE_RESET_BLOCKED' });
+
+    await expect(
+      resetDevDatabase({
+        pool: fakePool as never,
+        env: { NODE_ENV: 'development', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+        rawEnv: {},
+      }),
+    ).rejects.toMatchObject({ code: 'UNSAFE_RESET_BLOCKED' });
+
+    await expect(
+      resetDevDatabase({
+        pool: fakePool as never,
+        env: {
+          NODE_ENV: 'development',
+          DATABASE_URL: 'postgresql://u:secretpass@prod.db.example.com:5432/db',
+        },
+        rawEnv: { ALLOW_DEV_DB_RESET: 'true' },
+      }),
+    ).rejects.toMatchObject({ code: 'UNSAFE_RESET_BLOCKED' });
+
+    expect(querySpy).not.toHaveBeenCalled();
 
     expect(() =>
       assertDevResetAllowed(
-        { NODE_ENV: 'development', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
-        {},
-      ),
-    ).toThrow(MigrationError);
-
-    expect(() =>
-      assertDevResetAllowed(
-        { NODE_ENV: 'development', DATABASE_URL: 'postgresql://u:p@prod.db.example.com:5432/db' },
-        { ALLOW_DEV_DB_RESET: 'true' },
-      ),
-    ).toThrow(MigrationError);
-
-    expect(() =>
-      assertDevResetAllowed(
-        { NODE_ENV: 'test', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+        { NODE_ENV: 'test', DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/db' },
         { ALLOW_DEV_DB_RESET: 'true' },
       ),
     ).not.toThrow();
+
+    const localClient = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('pg_try_advisory_lock')) {
+          return { rows: [{ acquired: true }] };
+        }
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    };
+    const localPool = {
+      query: vi.fn().mockResolvedValue({ rows: [] }),
+      connect: vi.fn().mockResolvedValue(localClient),
+    };
+
+    await resetDevDatabase({
+      pool: localPool as never,
+      env: { NODE_ENV: 'test', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+      rawEnv: { ALLOW_DEV_DB_RESET: 'true' },
+      schema: 'public',
+    });
+    expect(localPool.query).toHaveBeenCalledWith('DROP SCHEMA IF EXISTS "public" CASCADE');
+    expect(localPool.query).toHaveBeenCalledWith('CREATE SCHEMA "public"');
   });
 
   it('commits and rolls back cleanly in withTransaction', async () => {

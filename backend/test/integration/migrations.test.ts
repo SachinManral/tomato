@@ -100,14 +100,17 @@ describe('PostgreSQL/PostGIS migration integration', () => {
     expect(status.pending).toHaveLength(1);
 
     const lockCheck = await pool.query<{ acquired: boolean }>(
-      'SELECT pg_try_advisory_lock($1::bigint) AS acquired',
-      [MIGRATION_ADVISORY_LOCK_KEY],
+      'SELECT pg_try_advisory_lock($1::int4, $2::int4) AS acquired',
+      [MIGRATION_ADVISORY_LOCK_KEY.namespace, MIGRATION_ADVISORY_LOCK_KEY.lockId],
     );
     expect(lockCheck.rows[0]?.acquired).toBe(true);
-    await pool.query('SELECT pg_advisory_unlock($1::bigint)', [MIGRATION_ADVISORY_LOCK_KEY]);
+    await pool.query('SELECT pg_advisory_unlock($1::int4, $2::int4)', [
+      MIGRATION_ADVISORY_LOCK_KEY.namespace,
+      MIGRATION_ADVISORY_LOCK_KEY.lockId,
+    ]);
   });
 
-  it('serializes concurrent migration runners safely via advisory locks', async () => {
+  it('serializes concurrent migration runners and times out cleanly when lock is held', async () => {
     const schema = await createIsolatedSchema();
     const dir = await createTempDir();
     await writeFile(
@@ -120,10 +123,51 @@ describe('PostgreSQL/PostGIS migration integration', () => {
       runMigrations({ pool, migrationsDir: dir, schema }),
     ]);
 
-    const totalApplied = r1.applied.length + r2.applied.length;
-    expect(totalApplied).toBe(1);
+    expect(r1.applied.length + r2.applied.length).toBe(1);
 
     const status = await verifyMigrations({ pool, migrationsDir: dir, schema });
     expect(status.applied).toHaveLength(1);
+
+    const blocker = await pool.connect();
+    try {
+      const locked = await blocker.query<{ acquired: boolean }>(
+        'SELECT pg_try_advisory_lock($1::int4, $2::int4) AS acquired',
+        [MIGRATION_ADVISORY_LOCK_KEY.namespace, MIGRATION_ADVISORY_LOCK_KEY.lockId],
+      );
+      expect(locked.rows[0]?.acquired).toBe(true);
+
+      await expect(
+        runMigrations({
+          pool,
+          migrationsDir: dir,
+          schema,
+          lockTimeoutMs: 120,
+          lockPollIntervalMs: 25,
+        }),
+      ).rejects.toMatchObject({ code: 'MIGRATION_LOCK_TIMEOUT' });
+    } finally {
+      await blocker.query('SELECT pg_advisory_unlock($1::int4, $2::int4)', [
+        MIGRATION_ADVISORY_LOCK_KEY.namespace,
+        MIGRATION_ADVISORY_LOCK_KEY.lockId,
+      ]);
+      blocker.release();
+    }
+  });
+
+  it('handles non-transactional migration failure without recording it in schema_migrations', async () => {
+    const schema = await createIsolatedSchema();
+    const dir = await createTempDir();
+    await writeFile(
+      path.join(dir, '001_notx_fail.sql'),
+      `-- migration: no-transaction\nCREATE TABLE "${schema}".non_tx_partial (id INT);\nINVALID SQL STATEMENT;`,
+    );
+
+    await expect(runMigrations({ pool, migrationsDir: dir, schema })).rejects.toMatchObject({
+      code: 'MIGRATION_FAILED',
+    });
+
+    const status = await getMigrationStatus({ pool, migrationsDir: dir, schema });
+    expect(status.applied).toEqual([]);
+    expect(status.pending).toHaveLength(1);
   });
 });

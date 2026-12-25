@@ -4,6 +4,8 @@ import { closePostgresPool, createPostgresPool } from '../plugins/postgres.js';
 import { runMigrations } from './migrate.js';
 import { assertValidSchemaName, MigrationError } from './migration-loader.js';
 
+const ALLOWED_DEV_RESET_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'postgres']);
+
 export function assertDevResetAllowed(
   env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL'>,
   rawEnv: Record<string, string | undefined>,
@@ -21,24 +23,38 @@ export function assertDevResetAllowed(
     );
   }
 
-  const parsedUrl = new URL(env.DATABASE_URL);
-  const localHosts = new Set(['localhost', '127.0.0.1', 'postgres']);
-  if (!localHosts.has(parsedUrl.hostname)) {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(env.DATABASE_URL);
+  } catch {
     throw new MigrationError(
       'UNSAFE_RESET_BLOCKED',
-      `Database reset blocked for non-local host "${parsedUrl.hostname}"`,
+      'Database reset blocked due to invalid DATABASE_URL',
+    );
+  }
+
+  const hostname = parsedUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!ALLOWED_DEV_RESET_HOSTS.has(hostname)) {
+    throw new MigrationError(
+      'UNSAFE_RESET_BLOCKED',
+      `Database reset blocked for non-local host "${hostname}"`,
     );
   }
 }
 
-export async function resetDevDatabase(
-  pool: Pick<Pool, 'connect' | 'query'>,
-  schema = 'public',
-): Promise<void> {
-  const safeSchema = assertValidSchemaName(schema);
-  await pool.query(`DROP SCHEMA IF EXISTS "${safeSchema}" CASCADE`);
-  await pool.query(`CREATE SCHEMA "${safeSchema}"`);
-  await runMigrations({ pool, schema: safeSchema });
+export interface ResetDevDatabaseOptions {
+  pool: Pick<Pool, 'connect' | 'query'>;
+  env: Pick<Env, 'NODE_ENV' | 'DATABASE_URL'>;
+  rawEnv?: Record<string, string | undefined>;
+  schema?: string;
+}
+
+export async function resetDevDatabase(options: ResetDevDatabaseOptions): Promise<void> {
+  assertDevResetAllowed(options.env, options.rawEnv ?? process.env);
+  const safeSchema = assertValidSchemaName(options.schema ?? 'public');
+  await options.pool.query(`DROP SCHEMA IF EXISTS "${safeSchema}" CASCADE`);
+  await options.pool.query(`CREATE SCHEMA "${safeSchema}"`);
+  await runMigrations({ pool: options.pool, schema: safeSchema });
 }
 
 const isMainModule =
@@ -53,7 +69,7 @@ if (isMainModule) {
     const env = await loadEnvFromProcess();
     assertDevResetAllowed(env, process.env);
     pool = createPostgresPool(env);
-    await resetDevDatabase(pool);
+    await resetDevDatabase({ pool, env, rawEnv: process.env });
     process.stdout.write('Development database reset and migrations re-applied.\n');
   } catch (err) {
     console.error(err instanceof Error ? err.message : 'Database reset failed');

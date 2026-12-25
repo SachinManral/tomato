@@ -70,6 +70,6 @@ Record decisions that constrain future implementation. New decisions should incl
 - **Date:** 2026-12-25
 - **Status:** Accepted
 - **Context:** Tomato Live requires deterministic, versioned, tamper-evident PostgreSQL/PostGIS migrations with concurrency locking, transactional safety, and zero ORM lock-in.
-- **Choice:** Implement a minimal, SQL-first migration runner (`backend/src/db/`) directly on the existing `pg` driver using numbered `.sql` files, SHA-256 checksum verification, PostgreSQL advisory locks (`pg_advisory_lock`), a `schema_migrations` tracking table, and forward-only repair.
+- **Choice:** Implement a minimal, SQL-first migration runner (`backend/src/db/`) directly on the existing `pg` driver using numbered `.sql` files, SHA-256 checksum verification, two-integer PostgreSQL advisory locks (`pg_try_advisory_lock(int4, int4)` with bounded polling), a `schema_migrations` tracking table, and forward-only repair.
 - **Alternatives:** `node-pg-migrate` (lacks built-in SHA-256 tamper detection and leans toward JS DSLs), external binaries like `flyway`/`goose` (add non-Node toolchain setup on Windows/CI), or adopting an ORM solely for migrations.
 - **Consequences:** Zero new runtime dependencies or `npm audit` surface; full control over advisory locking, `lock_timeout`, `statement_timeout`, and `-- migration: no-transaction` support for `CREATE INDEX CONCURRENTLY`; forward-only recovery replaces brittle automatic down-migrations.

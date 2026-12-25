@@ -2,7 +2,7 @@
 
 A backend-first food-order dispatch and live-tracking platform in active development. The repository is split into independently installable `backend/` and `frontend/` applications. The backend foundation, authentication, order lifecycle and signed payment webhook are implemented and CI-verified. Rider location/presence is the current implementation phase; asynchronous dispatch, live tracking and support remain under development.
 
-> **Current status:** Phases 0–4 are implemented and verified on `main`. Phase 5 adds authenticated rider location ingestion, freshness handling, PostGIS candidate lookup and the pending-offers read contract on `feat/phase-5-rider-location-presence`; its CI verification is pending. Tomato Live is not yet an end-to-end dispatch system.
+> **Current status:** Phases 0–4 are verified on `main`; Phase 5 rider location and presence is implemented and CI-verified on `feat/phase-5-rider-location-presence` (run [#51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471)). The Phase 5 branch is in PR #17 and has not yet been merged. Tomato Live is not yet an end-to-end dispatch system.
 
 ## Product goals
 
@@ -169,7 +169,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | JWT authentication, roles and evaluator actors (Phase 2) | Verified; CI run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
 | Order lifecycle, trusted pricing and idempotency (Phase 3) | Verified on `main`; covered by current full CI |
 | Signed payment webhook, replay ledger and payment gate (Phase 4) | Verified on `main`; covered by current full CI |
-| Rider location ingestion and presence (Phase 5) | Implemented on `feat/phase-5-rider-location-presence`; CI verification pending |
+| Rider location ingestion and presence (Phase 5) | CI-verified on `feat/phase-5-rider-location-presence`; PR [#17](https://github.com/SachinManral/tomato/pull/17) is open and unmerged |
 | PostGIS eligible-rider candidate query | Implemented on Phase 5 branch; performance benchmark pending |
 | Pending rider-offer storage and read API | Implemented on Phase 5 branch; dispatch offer creation/acceptance belongs to Phase 6 |
 | Capacity reservation, offer expiry progression and async dispatch | Not implemented; Phase 6 |

@@ -1,6 +1,6 @@
 # Tomato Live — backend-first delivery plan
 
-**Status:** Phases 0–4 are verified on `main`; Phase 5 is implemented on `feat/phase-5-rider-location-presence` and awaiting pull-request CI. Later mandatory workflows remain planned. Verification evidence is recorded in Section 6.  
+**Status:** Phases 0–4 are verified on `main`; Phase 5 is CI-verified on `feat/phase-5-rider-location-presence` (run [#51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471)) and awaits PR #17 review/merge. Later mandatory workflows remain planned. Verification evidence is recorded in Section 6.  
 **Delivery approach:** Backend-first, incremental, test-driven, security-first.  
 **Primary objective:** Meet the exact evaluation contract while building a reliable system for 50,000 orders/day in one city.
 
@@ -213,7 +213,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ### Phase 5 — rider profiles, location ingestion and presence (M3)
 
-**Status:** Implemented on `feat/phase-5-rider-location-presence`; pull-request CI verification pending.  
+**Status:** VERIFIED by GitHub Actions [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471) on `feat/phase-5-rider-location-presence`; PR #17 is open and unmerged.  
 **Priority:** P0
 
 **Implemented scope**
@@ -228,8 +228,8 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 **Remaining validation / exit evidence**
 
-- CI must pass migration 007, rider route and repository integration tests before merge.
-- Benchmark sustained location writes and spatial candidate queries with representative rider volume; record p50/p95/p99 and query plans before claiming throughput targets.
+- CI passed: 53 unit tests, 41 PostgreSQL/PostGIS + Redis integration tests (including 7 rider tests), dependency audits, format/lint/typecheck, migration 007 apply and idempotent verification, and backend/frontend builds.
+- Benchmark sustained location writes and spatial candidate queries with representative rider volume; record p50/p95/p99 and query plans before claiming throughput targets. This performance evidence remains outstanding.
 - Redis GEO is intentionally not added until benchmarks demonstrate value; PostgreSQL/PostGIS remains authoritative.
 
 ### Phase 6 — asynchronous dispatch and concurrency correctness (M4)
@@ -433,5 +433,6 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 1A & 1A.1 (PostgreSQL/PostGIS migration infrastructure):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1B.1 (Core actors, restaurants, riders and catalog schema):** Verified by GitHub Actions run #25, including real PostgreSQL/PostGIS and Redis integration tests.
 - **Phase 3 (Order lifecycle and idempotent creation M2): VERIFIED on `main`.** GitHub Actions [run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813) passed 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests (including order creation/idempotency/authorization/payment-gate/transition-race cases), formatting, lint, typecheck, backend build, frontend typecheck/build, migration apply and idempotent re-run for migrations 001–005, and checksum verification with no mismatches.
-- **Phase 4 (Payment webhook and payment gate M6):** In progress on `feat/phase-4-payment-webhook`; pending PostgreSQL integration and GitHub Actions verification.
-- **Later domain APIs and workflows:** Live location ingestion, dispatch, SSE and AI support are not implemented yet.
+- **Phase 4 (Payment webhook and payment gate M6): VERIFIED on `main`.** Full CI evidence is recorded in [run #51818818593](https://github.com/SachinManral/tomato/actions/runs/51818818593).
+- **Phase 5 (Rider location and presence M3): VERIFIED by CI on `feat/phase-5-rider-location-presence`; PR #17 remains open and unmerged.** Full evidence is recorded in [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471).
+- **Later domain APIs and workflows:** Dispatch, SSE/ETA and AI support are not implemented yet. Phase 5 candidate query performance benchmarking is still outstanding.

@@ -73,3 +73,15 @@ Record decisions that constrain future implementation. New decisions should incl
 - **Choice:** Implement a minimal, SQL-first migration runner (`backend/src/db/`) directly on the existing `pg` driver using numbered `.sql` files, SHA-256 checksum verification, two-integer PostgreSQL advisory locks (`pg_try_advisory_lock(int4, int4)` with bounded polling), a `schema_migrations` tracking table, and forward-only repair.
 - **Alternatives:** `node-pg-migrate` (lacks built-in SHA-256 tamper detection and leans toward JS DSLs), external binaries like `flyway`/`goose` (add non-Node toolchain setup on Windows/CI), or adopting an ORM solely for migrations.
 - **Consequences:** Zero new runtime dependencies or `npm audit` surface; full control over advisory locking, `lock_timeout`, `statement_timeout`, and `-- migration: no-transaction` support for `CREATE INDEX CONCURRENTLY`; forward-only recovery replaces brittle automatic down-migrations.
+
+## D-009 — Composite actor-type FKs, minor-unit money, and DB capacity checks
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Phase 1B.1 introduces `actors`, `restaurants`, `riders`, and `menu_items` in `002_core_actors_restaurants_riders_catalog.sql`.
+- **Choice:**
+  - Enforce `restaurants` and `riders` actor-type matching at the database boundary using `UNIQUE (id, actor_type)` on `actors`, fixed-value `CHECK` constraints on profile `actor_type`, and composite foreign keys (`ON DELETE RESTRICT`).
+  - Enforce `capacity > 0`, `active_load >= 0`, `reserved_load >= 0`, and `active_load + reserved_load <= capacity` directly via `CHECK` constraints on `riders`.
+  - Represent catalog prices as integer minor currency units (`price_minor >= 0`) with 3-letter uppercase ISO currency codes (`CHAR(3)`).
+- **Alternatives:** Trigger-based actor-type validation; floating-point or `NUMERIC` prices without minor-unit convention; `ON DELETE CASCADE`.
+- **Consequences:** Zero trigger complexity; impossible to attach a `customer` or `rider` actor to a `restaurants` row; safe monetary arithmetic; operational records are protected from accidental cascade deletion.

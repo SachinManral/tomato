@@ -76,7 +76,7 @@ The `lat`/`lng` properties are required; additional telemetry is optional. Enfor
 - Path: `POST /api/payments/webhook`.
 - Header: `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256>`.
 - Signed message bytes: UTF-8 `${t}.${rawRequestBody}`.
-- Secret env var: `PAYMENT_WEBHOOK_SECRET`. The evaluation deployment must set it to `whsec_aiopen_r2_test`; never publish it in a public repository or client bundle.
+- Secret env var: `PAYMENT_WEBHOOK_SECRET`. Its value belongs exclusively in deployment secrets; never publish it in a repository, example file, or client bundle.
 - Example body:
 
 ```json

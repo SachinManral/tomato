@@ -8,7 +8,7 @@ export interface PaymentWebhookEvent {
   data: {
     order_id: string;
     amount: number;
-    currency?: string;
+    currency?: string | undefined;
   };
 }
 

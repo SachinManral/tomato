@@ -137,4 +137,3 @@ export async function loadEnvFromProcess(): Promise<Env> {
   await import('dotenv/config');
   return parseEnv(process.env);
 }
-===== PRETTIER: src/modules/payments/payments.repository.ts =====

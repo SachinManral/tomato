@@ -17,4 +17,3 @@ export interface PaymentWebhookResult {
   duplicate: boolean;
   payment_status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
 }
-===== PRETTIER: test/integration/core-domain-schema.test.ts =====

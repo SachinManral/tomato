@@ -34,4 +34,3 @@ export function parsePaymentWebhookEvent(value: unknown): PaymentWebhookEvent {
   }
   return parsed.data;
 }
-===== PRETTIER: src/modules/payments/payments.types.ts =====

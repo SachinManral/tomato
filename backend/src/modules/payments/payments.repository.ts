@@ -210,4 +210,3 @@ export class PaymentsRepository {
     });
   }
 }
-===== PRETTIER: src/modules/payments/payments.routes.ts =====

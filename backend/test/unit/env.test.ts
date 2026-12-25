@@ -152,4 +152,3 @@ describe('parseEnv', () => {
     ).toThrow(/JWT_SECRET/);
   });
 });
-===== PRETTIER: test/unit/migrations.test.ts =====

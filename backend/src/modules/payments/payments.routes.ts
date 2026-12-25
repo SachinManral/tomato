@@ -123,4 +123,3 @@ export async function registerPaymentRoutes(
     },
   });
 }
-===== PRETTIER: src/modules/payments/payments.schemas.ts =====

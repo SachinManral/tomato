@@ -9,6 +9,7 @@ import { EVAL_LIMITS, provisionEvaluatorActors, type EvalActorsInput } from './e
 const evalActorsRequestSchema = {
   type: 'object',
   additionalProperties: false,
+  ajv: { options: { removeAdditional: 'never' } },
   required: ['riders', 'restaurants', 'customers', 'near', 'rider_capacity'],
   properties: {
     riders: { type: 'integer', minimum: 0, maximum: EVAL_LIMITS.riders },
@@ -17,6 +18,7 @@ const evalActorsRequestSchema = {
     near: {
       type: 'object',
       additionalProperties: false,
+      ajv: { options: { removeAdditional: 'never' } },
       required: ['lat', 'lng'],
       properties: {
         lat: { type: 'number', minimum: -90, maximum: 90 },
@@ -81,13 +83,14 @@ export async function registerEvalActorRoutes(
     global: false,
     redis: options.rateLimitRedis,
     keyGenerator: (request) => request.ip,
-    errorResponseBuilder: (request) => ({
+    errorResponseBuilder: (request, context) => ({
       error: {
         code: 'RATE_LIMITED',
         message: 'Too many evaluator provisioning requests',
         request_id: request.id,
         details: [],
       },
+      statusCode: context.statusCode,
     }),
   });
 

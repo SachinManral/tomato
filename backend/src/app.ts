@@ -119,6 +119,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     });
   }
 
+  if (options.postgresPool?.connect) {
+    await registerOrdersRoutes(app, {
+      pool: options.postgresPool as Pick<Pool, 'query'> & { connect?: import('pg').Pool['connect'] },
+      redis: options.rateLimitRedis,
+    });
+  }
+
   // Domain modules are registered here as they are implemented. Keep HTTP handlers thin.
   return app;
 }

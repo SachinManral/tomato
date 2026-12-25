@@ -88,10 +88,9 @@ describe('Phase 1B.1 core domain schema integration', () => {
     ).rejects.toThrow();
 
     await expect(
-      pool.query(
-        `INSERT INTO "${testSchema}".riders (actor_id, capacity) VALUES ($1, 2)`,
-        [restaurantActorId],
-      ),
+      pool.query(`INSERT INTO "${testSchema}".riders (actor_id, capacity) VALUES ($1, 2)`, [
+        restaurantActorId,
+      ]),
     ).rejects.toThrow();
 
     // Valid restaurant profile

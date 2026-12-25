@@ -140,7 +140,7 @@ describe('migration loader and validation', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('loads repository migrations in numeric order through the Phase 5 rider presence migration', async () => {
+  it('loads repository migrations in numeric order through Phase 6 dispatch migration', async () => {
     const repoMigrations = await loadMigrations(getDefaultMigrationsDir());
     expect(repoMigrations.map((m) => m.version)).toEqual([
       '001',
@@ -150,12 +150,15 @@ describe('migration loader and validation', () => {
       '005',
       '006',
       '007',
+      '008',
     ]);
     expect(repoMigrations[1]?.filename).toBe('002_core_actors_restaurants_riders_catalog.sql');
     expect(repoMigrations[2]?.filename).toBe('003_rider_initial_locations.sql');
     expect(repoMigrations[3]?.filename).toBe('004_orders_idempotency_and_outbox.sql');
     expect(repoMigrations[4]?.filename).toBe('005_phase_3_order_integrity.sql');
     expect(repoMigrations[5]?.filename).toBe('006_payment_webhook_ledger.sql');
+    expect(repoMigrations[6]?.filename).toBe('007_rider_location_presence_and_offers.sql');
+    expect(repoMigrations[7]?.filename).toBe('008_phase_6_dispatch_and_assignments.sql');
   });
 
   it('times out bounded advisory lock acquisition without running migrations or unlocking', async () => {

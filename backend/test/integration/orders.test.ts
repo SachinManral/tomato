@@ -34,7 +34,10 @@ describe('Phase 3 orders integration', () => {
   const actorIds: string[] = [];
 
   async function createActor(role: ActorRole): Promise<string> {
-    const result = await pool.query<{ id: string }>('INSERT INTO actors (actor_type) VALUES ($1) RETURNING id', [role]);
+    const result = await pool.query<{ id: string }>(
+      'INSERT INTO actors (actor_type) VALUES ($1) RETURNING id',
+      [role],
+    );
     const id = result.rows[0]!.id;
     actorIds.push(id);
     return id;
@@ -68,11 +71,15 @@ describe('Phase 3 orders integration', () => {
       city: 'Noida',
       postal_code: '201301',
       lat: 28.47,
-      lng: 77.50,
+      lng: 77.5,
     },
   });
 
-  async function createOrder(key = randomUUID(), body = payload(), auth = customerToken) {
+  async function createOrder(
+    key = randomUUID(),
+    body = payload(),
+    auth = customerToken,
+  ) {
     return app.inject({
       method: 'POST',
       url: '/api/orders',
@@ -132,8 +139,14 @@ describe('Phase 3 orders integration', () => {
       'DELETE FROM orders WHERE customer_id = ANY($1::uuid[]) OR restaurant_id = ANY($2::uuid[])',
       [actorIds, [restaurantId, otherRestaurantId]],
     );
-    await pool.query('DELETE FROM menu_items WHERE id = ANY($1::uuid[])', [[menuItemId, otherMenuItemId]]);
-    await pool.query('DELETE FROM restaurants WHERE id = ANY($1::uuid[])', [[restaurantId, otherRestaurantId]]);
+    await pool.query(
+      'DELETE FROM menu_items WHERE id = ANY($1::uuid[])',
+      [[menuItemId, otherMenuItemId]],
+    );
+    await pool.query(
+      'DELETE FROM restaurants WHERE id = ANY($1::uuid[])',
+      [[restaurantId, otherRestaurantId]],
+    );
     await pool.query('DELETE FROM actors WHERE id = ANY($1::uuid[])', [actorIds]);
   });
 
@@ -151,20 +164,29 @@ describe('Phase 3 orders integration', () => {
     const order = response.json();
     expect(order).toMatchObject({ status: 'PLACED', total: 249, currency: 'INR' });
 
-    const persisted = await pool.query<{ payment_status: string; delivery_address: { line1: string } }>(
-      'SELECT payment_status, delivery_address FROM orders WHERE id = $1',
-      [order.id],
-    );
+    const persisted = await pool.query<{
+      payment_status: string;
+      delivery_address: { line1: string };
+    }>('SELECT payment_status, delivery_address FROM orders WHERE id = $1', [order.id]);
     expect(persisted.rows[0]).toMatchObject({
       payment_status: 'PENDING',
       delivery_address: { line1: '22 Example Street' },
     });
 
-    const items = await pool.query<{ name_snapshot: string; unit_price_minor: number; line_total_minor: number }>(
-      'SELECT name_snapshot, unit_price_minor, line_total_minor FROM order_items WHERE order_id = $1',
-      [order.id],
-    );
-    expect(items.rows).toEqual([{ name_snapshot: 'Test Meal', unit_price_minor: 24900, line_total_minor: 24900 }]);
+    const items = await pool.query<{
+      name_snapshot: string;
+      unit_price_minor: number;
+      line_total_minor: number;
+    }>('SELECT name_snapshot, unit_price_minor, line_total_minor FROM order_items WHERE order_id = $1', [
+      order.id,
+    ]);
+    expect(items.rows).toEqual([
+      {
+        name_snapshot: 'Test Meal',
+        unit_price_minor: 24900,
+        line_total_minor: 24900,
+      },
+    ]);
 
     const events = await pool.query('SELECT id FROM order_events WHERE order_id = $1', [order.id]);
     const outbox = await pool.query('SELECT id FROM outbox WHERE order_id = $1', [order.id]);
@@ -195,7 +217,11 @@ describe('Phase 3 orders integration', () => {
 
   it('creates exactly one order for concurrent identical idempotency requests', async () => {
     const key = 'phase3-concurrent-0001';
-    const responses = await Promise.all([createOrder(key), createOrder(key), createOrder(key)]);
+    const responses = await Promise.all([
+      createOrder(key),
+      createOrder(key),
+      createOrder(key),
+    ]);
     expect(responses.every((response) => response.statusCode === 201)).toBe(true);
     expect(new Set(responses.map((response) => response.json().id)).size).toBe(1);
     const count = await pool.query<{ count: string }>(
@@ -208,10 +234,12 @@ describe('Phase 3 orders integration', () => {
   it('enforces customer, restaurant-profile, admin and rider read authorization', async () => {
     const created = await createOrder('phase3-authz-0001');
     const orderId = created.json().id;
-    const read = (auth: string) => app.inject({
-      method: 'GET', url: '/api/orders/' + orderId,
-      headers: { authorization: 'Bearer ' + auth },
-    });
+    const read = (auth: string) =>
+      app.inject({
+        method: 'GET',
+        url: '/api/orders/' + orderId,
+        headers: { authorization: 'Bearer ' + auth },
+      });
 
     expect((await read(customerToken)).statusCode).toBe(200);
     expect((await read(otherCustomerToken)).statusCode).toBe(403);
@@ -238,7 +266,10 @@ describe('Phase 3 orders integration', () => {
     expect((await changeStatus(orderId, 'DELIVERED', adminToken)).statusCode).toBe(200);
 
     const events = await pool.query('SELECT id FROM order_events WHERE order_id = $1', [orderId]);
-    const outbox = await pool.query('SELECT id FROM outbox WHERE order_id = $1 AND published_at IS NULL', [orderId]);
+    const outbox = await pool.query(
+      'SELECT id FROM outbox WHERE order_id = $1 AND published_at IS NULL',
+      [orderId],
+    );
     expect(events.rowCount).toBe(5);
     expect(outbox.rowCount).toBe(5);
   });

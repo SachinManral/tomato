@@ -17,6 +17,8 @@ describe('parseEnv', () => {
     expect(env.PORT).toBe(4000);
     expect(env.HOST).toBe('0.0.0.0');
     expect(env.EVAL_ENABLED).toBe(false);
+    expect(env.JWT_TOKEN_TTL_SECONDS).toBe(3600);
+    expect(env.EVAL_ALLOWED_IPS).toBe('');
     expect(env.DB_POOL_MAX).toBe(20);
     expect(env.OFFER_TTL_SECONDS).toBe(30);
   });
@@ -34,6 +36,49 @@ describe('parseEnv', () => {
   it('rejects invalid boolean strings for EVAL_ENABLED', () => {
     expect(() => parseEnv({ ...validBaseEnv, EVAL_ENABLED: 'yes' })).toThrow(/EVAL_ENABLED/);
     expect(() => parseEnv({ ...validBaseEnv, EVAL_ENABLED: 'invalid' })).toThrow(/EVAL_ENABLED/);
+  });
+
+  it('validates token lifetime and exact evaluator IP allowlist entries', () => {
+    expect(parseEnv({ ...validBaseEnv, JWT_TOKEN_TTL_SECONDS: '7200' }).JWT_TOKEN_TTL_SECONDS).toBe(
+      7200,
+    );
+    expect(() => parseEnv({ ...validBaseEnv, JWT_TOKEN_TTL_SECONDS: '30' })).toThrow(
+      /JWT_TOKEN_TTL_SECONDS/,
+    );
+    expect(parseEnv({ ...validBaseEnv, EVAL_ALLOWED_IPS: '127.0.0.1,::1' }).EVAL_ALLOWED_IPS).toBe(
+      '127.0.0.1,::1',
+    );
+    expect(() => parseEnv({ ...validBaseEnv, EVAL_ALLOWED_IPS: '127.0.0.1/24' })).toThrow(
+      /EVAL_ALLOWED_IPS/,
+    );
+  });
+
+  it('requires a production-strength JWT secret and evaluator allowlist when eval is enabled', () => {
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'short-but-not-a-placeholder-value',
+        EVAL_ENABLED: 'true',
+      }),
+    ).toThrow(/JWT_SECRET|EVAL_ALLOWED_IPS/);
+    expect(
+      parseEnv({
+        ...validBaseEnv,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'A'.repeat(43),
+        EVAL_ENABLED: 'true',
+        EVAL_ALLOWED_IPS: '192.0.2.10',
+      }).EVAL_ENABLED,
+    ).toBe(true);
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'A'.repeat(43),
+        EVAL_ENABLED: 'true',
+      }),
+    ).toThrow(/EVAL_ALLOWED_IPS/);
   });
 
   it('fails fast on missing required variables without leaking secret values', () => {

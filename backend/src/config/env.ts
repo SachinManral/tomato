@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isIP } from 'node:net';
 
 const booleanFromEnv = (defaultValue: boolean) =>
   z.preprocess((val) => {
@@ -63,11 +64,13 @@ export const envSchema = z
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_ISSUER: z.string().min(1).default('tomato-live'),
     JWT_AUDIENCE: z.string().min(1).default('tomato-live-api'),
+    JWT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
     PAYMENT_WEBHOOK_SECRET: z
       .string()
       .min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 characters'),
     PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce.number().int().positive().default(300),
     EVAL_ENABLED: booleanFromEnv(false),
+    EVAL_ALLOWED_IPS: z.string().default(''),
     TRUST_REQUEST_ID_HEADER: booleanFromEnv(false),
     DISPATCH_RADIUS_METERS: z.coerce.number().positive().default(5000),
     OFFER_TTL_SECONDS: z.coerce.number().int().positive().default(30),
@@ -78,12 +81,22 @@ export const envSchema = z
     ),
   })
   .superRefine((data, ctx) => {
+    const evalAllowedIps = data.EVAL_ALLOWED_IPS.split(',')
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+    if (evalAllowedIps.some((ip) => isIP(ip) === 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EVAL_ALLOWED_IPS'],
+        message: 'EVAL_ALLOWED_IPS must be a comma-separated list of IPv4 or IPv6 addresses',
+      });
+    }
     if (data.NODE_ENV === 'production') {
-      if (looksLikePlaceholderSecret(data.JWT_SECRET)) {
+      if (data.JWT_SECRET.length < 43 || looksLikePlaceholderSecret(data.JWT_SECRET)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['JWT_SECRET'],
-          message: 'JWT_SECRET must not use a placeholder or development secret in production',
+          message: 'JWT_SECRET must contain at least 256 bits of secret material in production',
         });
       }
       if (looksLikePlaceholderSecret(data.PAYMENT_WEBHOOK_SECRET)) {
@@ -92,6 +105,13 @@ export const envSchema = z
           path: ['PAYMENT_WEBHOOK_SECRET'],
           message:
             'PAYMENT_WEBHOOK_SECRET must not use a placeholder or development secret in production',
+        });
+      }
+      if (data.EVAL_ENABLED && evalAllowedIps.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EVAL_ALLOWED_IPS'],
+          message: 'EVAL_ALLOWED_IPS is required when EVAL_ENABLED=true in production',
         });
       }
     }

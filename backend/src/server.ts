@@ -9,20 +9,20 @@ import { cleanupPartialStartup, createShutdownHandler } from './common/utils/lif
 
 export interface StartServerDependencies {
   env?: Env;
-  createPool?: (env: Env) => Pick<Pool, 'query' | 'end'>;
+  createPool?: (env: Env) => Pick<Pool, 'query' | 'end'> & Partial<Pick<Pool, 'connect'>>;
   createRedis?: (env: Env) => Pick<Redis, 'status' | 'connect' | 'ping' | 'quit' | 'disconnect'>;
   listen?: (app: FastifyInstance, host: string, port: number) => Promise<void>;
 }
 
 export async function startServer(deps: StartServerDependencies = {}): Promise<{
   app: FastifyInstance;
-  postgresPool: Pick<Pool, 'query' | 'end'>;
+  postgresPool: Pick<Pool, 'query' | 'end'> & Partial<Pick<Pool, 'connect'>>;
   redisClient: Pick<Redis, 'status' | 'connect' | 'ping' | 'quit' | 'disconnect'>;
   shutdown: (signal: string) => Promise<void>;
 }> {
   const env = deps.env ?? (await loadEnvFromProcess());
 
-  let postgresPool: Pick<Pool, 'query' | 'end'> | undefined;
+  let postgresPool: (Pick<Pool, 'query' | 'end'> & Partial<Pick<Pool, 'connect'>>) | undefined;
   let redisClient: Pick<Redis, 'status' | 'connect' | 'ping' | 'quit' | 'disconnect'> | undefined;
   let app: FastifyInstance | undefined;
 
@@ -34,6 +34,7 @@ export async function startServer(deps: StartServerDependencies = {}): Promise<{
       env,
       postgresPool,
       redisClient,
+      ...(!deps.createRedis ? { rateLimitRedis: redisClient as Redis } : {}),
     });
 
     if (deps.listen) {

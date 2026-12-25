@@ -140,10 +140,11 @@ describe('migration loader and validation', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('loads repository migrations including 002_core_actors_restaurants_riders_catalog.sql', async () => {
+  it('loads repository migrations including the current core domain and rider location migrations', async () => {
     const repoMigrations = await loadMigrations(getDefaultMigrationsDir());
-    expect(repoMigrations.map((m) => m.version)).toEqual(['001', '002']);
+    expect(repoMigrations.map((m) => m.version)).toEqual(['001', '002', '003']);
     expect(repoMigrations[1]?.filename).toBe('002_core_actors_restaurants_riders_catalog.sql');
+    expect(repoMigrations[2]?.filename).toBe('003_rider_initial_locations.sql');
   });
 
   it('times out bounded advisory lock acquisition without running migrations or unlocking', async () => {

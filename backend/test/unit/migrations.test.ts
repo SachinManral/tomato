@@ -140,7 +140,7 @@ describe('migration loader and validation', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('loads repository migrations in numeric order through the Phase 4 payment ledger migration', async () => {
+  it('loads repository migrations in numeric order through the Phase 5 rider presence migration', async () => {
     const repoMigrations = await loadMigrations(getDefaultMigrationsDir());
     expect(repoMigrations.map((m) => m.version)).toEqual([
       '001',
@@ -149,6 +149,7 @@ describe('migration loader and validation', () => {
       '004',
       '005',
       '006',
+      '007',
     ]);
     expect(repoMigrations[1]?.filename).toBe('002_core_actors_restaurants_riders_catalog.sql');
     expect(repoMigrations[2]?.filename).toBe('003_rider_initial_locations.sql');

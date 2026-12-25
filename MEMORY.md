@@ -48,7 +48,11 @@ Update this file when a fact is likely to matter across future work sessions. Ke
   - PostgreSQL (`src/plugins/postgres.ts`) and Redis (`src/plugins/redis.ts`) pool/client factories with bounded readiness probes, late-rejection-safe timeouts (`src/common/utils/timeout.ts`), independent shutdown cleanup, and partial-startup cleanup (`src/common/utils/lifecycle.ts`).
   - Frontend dependency conflict resolved by removing unused deferred 3D packages (`@react-three/fiber`, `@react-three/drei`, `three`, `@types/three`) and fixing CSS syntax errors in `frontend/src/app/globals.css`; `frontend/` `npm ci`, `typecheck`, and `next build` pass.
   - Dependency security triage documented in `docs/DEPENDENCY-SECURITY.md`.
-- **Remaining limitations:** Domain modules (auth, orders, payments, riders, dispatch, SSE, AI support) and DB migrations are not implemented yet (Phase 1+); local Docker daemon was not running on this host so live Postgres/PostGIS & Redis integration tests await CI / Docker run.
+- **Phase 1A database migration infrastructure implemented** on branch `feat/database-migration-foundation`:
+  - SQL-first migration runner on `pg` (`src/db/migrate.ts`, `src/db/migration-loader.ts`, `src/db/migration-status.ts`, `src/db/reset-dev.ts`) using `pg_advisory_lock`, SHA-256 checksums, `schema_migrations`, bounded `lock_timeout`/`statement_timeout`, and `-- migration: no-transaction` support.
+  - Initial extension migration `backend/migrations/001_enable_extensions.sql` (PostGIS with WGS 84 SRID 4326 convention) and `withTransaction` helper in `src/plugins/postgres.ts`.
+  - Unit tests (`test/unit/migrations.test.ts`), integration tests (`test/integration/migrations.test.ts`), and CI migration verification in `.github/workflows/ci.yml`.
+- **Remaining limitations:** Domain tables/migrations (Phase 1B) and domain modules are not implemented yet; local Docker daemon was not running on this host so live Postgres/PostGIS & Redis integration tests await CI / Docker run.
 
 ## Known open questions to resolve during implementation
 

@@ -360,7 +360,10 @@ describe('Phase 4 payment webhook integration', () => {
       'SELECT provider_event_id FROM payment_webhook_events WHERE payment_id IN (SELECT id FROM payments WHERE order_id = $1)',
       [orderId],
     );
-    const outbox = await pool.query("SELECT id FROM outbox WHERE order_id = $1 AND event_type LIKE 'payment.%'", [orderId]);
+    const outbox = await pool.query(
+      "SELECT id FROM outbox WHERE order_id = $1 AND event_type LIKE 'payment.%'",
+      [orderId],
+    );
     expect(events.rowCount).toBe(2);
     expect(outbox.rowCount).toBe(1);
   });
@@ -427,7 +430,10 @@ describe('Phase 4 payment webhook integration', () => {
       'SELECT provider_event_id FROM payment_webhook_events WHERE payment_id IN (SELECT id FROM payments WHERE order_id = $1)',
       [orderId],
     );
-    const outbox = await pool.query("SELECT id FROM outbox WHERE order_id = $1 AND event_type LIKE 'payment.%'", [orderId]);
+    const outbox = await pool.query(
+      "SELECT id FROM outbox WHERE order_id = $1 AND event_type LIKE 'payment.%'",
+      [orderId],
+    );
     expect(events.rowCount).toBe(1);
     expect(outbox.rowCount).toBe(1);
   });

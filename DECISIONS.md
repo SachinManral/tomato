@@ -1,0 +1,66 @@
+# DECISIONS.md — architecture decision log
+
+Record decisions that constrain future implementation. New decisions should include date, status, context, choice, alternatives and consequences.
+
+## D-001 — Modular monorepo with independent apps
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The project requires a backend-first evaluation but also asks for a separate frontend, with future iterative changes.
+- **Choice:** Keep `backend/` and `frontend/` as independently installable/deployable applications in one repository. Share only documented API schemas/contracts, not runtime business logic.
+- **Alternatives:** One Next.js full-stack app; separate repositories from day one.
+- **Consequences:** Easier local development and coordinated contract changes while preserving separate release paths.
+
+## D-002 — PostgreSQL/PostGIS as durable source of truth
+
+- **Date:** 2026-12-25
+- **Status:** Proposed; validate in first implementation milestone
+- **Context:** Assignment uniqueness, order state transitions, payment idempotency and rider capacity require transactional invariants. Spatial nearest-rider queries are central.
+- **Choice:** PostgreSQL for durable state and PostGIS geography for proximity. Use unique constraints, transactions and row-level locks/advisory locking where justified.
+- **Alternatives:** MongoDB with geospatial indexes; Redis-only state; external geo service.
+- **Consequences:** Strong transactional boundary and native spatial filtering; requires careful indexing and transaction design.
+
+## D-003 — Redis + BullMQ for asynchronous dispatch
+
+- **Date:** 2026-12-25
+- **Status:** Proposed; validate under load
+- **Context:** Dispatch cannot run in the order HTTP request and offer expiry must be retried durably.
+- **Choice:** Queue dispatch jobs after durable order status changes; schedule offer-timeout jobs; use Redis for ephemeral presence and queue coordination. Publish through an outbox to avoid DB/queue dual-write loss.
+- **Alternatives:** In-memory worker queue; PostgreSQL-only job table; managed cloud queue.
+- **Consequences:** Operational dependency on Redis; queue is not the source of truth and workers must be idempotent.
+
+## D-004 — SSE for customer order tracking
+
+- **Date:** 2026-12-25
+- **Status:** Accepted for initial version
+- **Context:** Customer tracking requires server-to-client event streaming; user can use GET stream endpoint.
+- **Choice:** `GET /api/orders/:id/track` uses Server-Sent Events. Provide heartbeat, event IDs and reconnect support.
+- **Alternatives:** WebSocket; polling.
+- **Consequences:** Simpler infrastructure and browser support for one-way events; clients send mutations through normal HTTP APIs.
+
+## D-005 — 3D as progressive enhancement
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The reference PDF and example GitHub projects favour immersive visuals, but operational dashboard usability and load performance matter more than spectacle.
+- **Choice:** Build a clean 2D dashboard/map shell first. Add lazy-loaded 3D city/route visualisation only where it adds context; always provide static fallback and reduced-motion mode.
+- **Alternatives:** 3D-first full-screen experience; omit 3D entirely.
+- **Consequences:** Visual quality can be improved incrementally without making WebGL a dependency for core tasks.
+
+## D-006 — Exact webhook raw-body verification
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Evaluation signs the exact string `<t>.<raw body>` using HMAC-SHA256.
+- **Choice:** Preserve raw request bytes for the webhook route; parse JSON only after signature verification; enforce timestamp tolerance and constant-time compare; deduplicate event IDs.
+- **Alternatives:** Re-serializing parsed JSON before verification.
+- **Consequences:** Requires route-specific raw-body handling; prevents canonicalization mismatch and replay acceptance.
+
+## D-007 — Premium vintage editorial visual identity
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** The frontend requires a consistent visual language that is warm, premium, and editorial-inspired, drawing from the Brewhaven reference screenshots while preserving Tomato Live's identity as a food-delivery operations platform.
+- **Choice:** Adopt a color palette of cream backgrounds (#FFF9E7), forest green (#1E3932) for primary elements, warm amber (#F3B259) for actions, espresso (#2D170B) for borders, and muted olive (#6B6453) for secondary text. Use 'Bebas Neue' for display headings and 'Cormorant Garamond' for editorial accent, with 'DM Sans' as the system sans-serif and 'DM Mono' for technical identifiers. Build UI components with consistent rounded corners, subtle shadows, and semantic status badges. Preserve all existing functionality and API integrations.
+- **Alternatives:** Maintain the existing dark dashboard theme; use a generic neutral SaaS design.
+- **Consequences:** All new and modified UI components follow the established design tokens; visual consistency across pages; developers must reference --color-* variables when adding new elements; documentation must be updated to reflect the new token system.

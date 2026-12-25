@@ -1,0 +1,55 @@
+# MEMORY.md — durable project context
+
+Update this file when a fact is likely to matter across future work sessions. Keep it factual and concise; move historical rationale to `DECISIONS.md`.
+
+## Product
+
+- Product name: Tomato Live.
+- Domain: single-city food ordering, dispatch, rider location and customer tracking.
+- Scale target: 50,000 orders/day in one city; evaluation simulation includes 100 riders and 300 orders in two minutes.
+- Core latency goal: assign a ready order to an eligible nearby rider within seconds.
+- Capacity invariant: no rider may carry more active orders than their capacity.
+- Offer window: 30 seconds. Location ping interval: 5 seconds. Rider stale/offline threshold: 60 seconds.
+
+## Required external contract
+
+- All endpoint paths in `docs/API-CONTRACT.md` are evaluation-sensitive and must remain exact.
+- `POST /api/eval/actors` is guarded by `EVAL_ENABLED` and uses the exact requested JSON response shape.
+- `GET /api/riders/:id/offers` returns `{ "offers": [{ "offer_id", "order_id" }] }`.
+- Payment webhook uses `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>` and event ID deduplication.
+- Order JSON contains `id`, `status` and `total`.
+- OpenAPI docs are served at `/docs`.
+
+## Architecture direction
+
+- Separate deployable backend and frontend directories.
+- Backend is modular TypeScript with HTTP API + async workers.
+- PostgreSQL/PostGIS is the durable source of truth; Redis/BullMQ supports queueing, delayed jobs and ephemeral presence.
+- Dispatch side effects are initiated from durable domain events/outbox, not in request handlers.
+- SSE is the initial live tracking transport.
+- Frontend uses Next.js/React/TypeScript; Three.js/React Three Fiber is optional progressive enhancement.
+
+## Visual direction
+
+- Product UI first: clear operational hierarchy, live map and dispatch queue.
+- Premium vintage editorial visual identity: warm cream backgrounds (#FFF9E7), forest green (#1E3932) primary elements, warm amber (#F3B259) actions, espresso (#2D170B) borders, muted olive (#6B6453) secondary text.
+- Type scale: 'Bebas Neue' display headings, 'Cormorant Garamond' editorial accents, 'DM Sans' system font, 'DM Mono' technical identifiers.
+- PDF workflow: reference collection → stack → 2D/3D visuals → structure → motion → polish → reusable components → backend → ship.
+- Asset pipeline for any custom 3D: reference/prompt → Tripo or equivalent → Blender cleanup → compressed GLB → lazy-loaded Three.js scene.
+- Design tokens: --color-background (#FFF9E7), --color-background-secondary (#F5F0D6), --color-primary (#1E3932), --color-accent (#F3B259), --color-text-primary (#1E3932), --color-text-secondary (#6B6453), --color-border (#2D170B), --color-surface (#FFF9E7), --color-surface-alt (#F5F0D6).
+- All UI components in src/components/ui/ follow consistent styling patterns.
+
+## Current scaffold state (2026-12-25)
+
+- Starter directory structure and documentation created.
+- API contract, OpenAPI starter, architecture sketch, env examples and Docker Compose scaffold included.
+- Backend and frontend runtime implementation is not complete.
+- No working deployment or public project repository has been created in this setup step.
+
+## Known open questions to resolve during implementation
+
+- Final auth model and token issuance for local/evaluation actor setup.
+- Exact cancellation permissions and cancellation cutoff rules; brief says “with cancellation rules” but does not fully specify them.
+- Whether rider capacity is measured by accepted offers or only PICKED_UP orders; choose and document a conservative reservation policy.
+- ETA provider strategy (routing API vs distance/speed model) and fallback behavior.
+- AI provider/model and allowed tool surface; keep provider replaceable and responses grounded.

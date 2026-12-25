@@ -1,0 +1,204 @@
+openapi: 3.1.0
+info:
+  title: Tomato Live API
+  version: 0.1.0
+  description: Starter API contract for dispatch, order status, payments and live tracking.
+servers:
+  - url: http://localhost:4000
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+            details: { type: array, items: {} }
+    Order:
+      type: object
+      required: [id, status, total]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED] }
+        total: { type: number, minimum: 0 }
+    EvalActorsRequest:
+      type: object
+      required: [riders, restaurants, customers, near, rider_capacity]
+      properties:
+        riders: { type: integer, minimum: 0 }
+        restaurants: { type: integer, minimum: 0 }
+        customers: { type: integer, minimum: 0 }
+        near:
+          type: object
+          required: [lat, lng]
+          properties:
+            lat: { type: number, minimum: -90, maximum: 90 }
+            lng: { type: number, minimum: -180, maximum: 180 }
+        rider_capacity: { type: integer, minimum: 1 }
+    RiderOffers:
+      type: object
+      required: [offers]
+      properties:
+        offers:
+          type: array
+          items:
+            type: object
+            required: [offer_id, order_id]
+            properties:
+              offer_id: { type: string }
+              order_id: { type: string }
+paths:
+  /api/orders:
+    post:
+      summary: Create an order idempotently
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '409': { description: Idempotency or business conflict }
+  /api/orders/{id}/status:
+    post:
+      summary: Apply a legal order state transition
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Updated order }
+        '409': { description: Illegal state transition }
+  /api/riders/{id}/location:
+    post:
+      summary: Ingest rider location
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Location accepted }
+  /api/riders/{id}/offers:
+    get:
+      summary: List a rider's pending offers (evaluation hook)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Rider offers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiderOffers' }
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      summary: Accept a rider offer before expiry
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: offerId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Offer accepted }
+        '409': { description: Offer expired or no longer available }
+  /api/orders/{id}:
+    get:
+      summary: Read order state
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+  /api/orders/{id}/track:
+    get:
+      summary: Subscribe to order tracking events via SSE
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: header
+          name: Last-Event-ID
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Server-sent event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /api/payments/webhook:
+    post:
+      summary: Verify signed mock payment webhook
+      security: []
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema: { type: string, example: 't=1766649600,v1=<hex-hmac-sha256>' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, type, data]
+              properties:
+                id: { type: string }
+                type: { type: string, const: payment.succeeded }
+                data:
+                  type: object
+                  required: [order_id, amount]
+                  properties:
+                    order_id: { type: string }
+                    amount: { type: number }
+      responses:
+        '200': { description: Webhook processed or already processed }
+        '401': { description: Signature rejected }
+  /api/support/ask:
+    post:
+      summary: Answer support question using order-data tools
+      responses:
+        '200': { description: Grounded support answer }
+  /api/eval/actors:
+    post:
+      summary: Create evaluator actors; requires EVAL_ENABLED=true
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvalActorsRequest' }
+      responses:
+        '201': { description: Test actors and bearer tokens }
+        '404': { description: Disabled outside evaluator environment }

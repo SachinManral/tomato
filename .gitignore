@@ -1,0 +1,166 @@
+# =====================================================
+# 1. ENVIRONMENT FILES AND SECRETS
+# =====================================================
+
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+.envrc
+.direnv/
+
+secrets/
+**/secrets/
+
+# Private keys and certificates
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+id_rsa
+id_ed25519
+
+.aws/
+.ssh/
+
+# =====================================================
+# 2. NODE.JS DEPENDENCIES
+# =====================================================
+
+node_modules/
+
+.pnp.*
+.npm/
+.pnpm-store/
+
+.yarn/cache/
+.yarn/unplugged/
+
+# =====================================================
+# 3. NEXT.JS AND FRONTEND BUILDS
+# =====================================================
+
+.next/
+out/
+.vercel/
+.netlify/
+
+dist/
+build/
+
+.turbo/
+.cache/
+.vite/
+
+storybook-static/
+
+# =====================================================
+# 4. LOGS AND TEMPORARY FILES
+# =====================================================
+
+*.log
+*.log.*
+
+logs/
+tmp/
+temp/
+
+*.tmp
+*.temp
+*.pid
+
+# =====================================================
+# 5. DATABASE FILES AND BACKUPS
+# =====================================================
+
+*.sqlite
+*.sqlite3
+*.db
+
+*.dump
+*.bak
+*.backup
+
+# Do not ignore migrations or database schema files.
+
+# =====================================================
+# 6. TEST AND COVERAGE OUTPUT
+# =====================================================
+
+coverage/
+.nyc_output/
+
+playwright-report/
+test-results/
+blob-report/
+
+cypress/videos/
+cypress/screenshots/
+
+# =====================================================
+# 7. TYPESCRIPT AND TOOL CACHES
+# =====================================================
+
+*.tsbuildinfo
+
+.eslintcache
+.stylelintcache
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# =====================================================
+# 8. PYTHON ENVIRONMENTS
+# =====================================================
+
+__pycache__/
+*.py[cod]
+
+.venv/
+venv/
+env/
+
+# =====================================================
+# 9. EDITOR AND IDE FILES
+# =====================================================
+
+.vscode/
+.idea/
+
+*.swp
+*.swo
+*~
+
+# =====================================================
+# 10. OPERATING SYSTEM FILES
+# =====================================================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+
+Thumbs.db
+Desktop.ini
+
+# =====================================================
+# 11. GENERATED ARCHIVES
+# =====================================================
+
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# =====================================================
+# 12. 3D AUTHORING TEMPORARY FILES
+# =====================================================
+
+*.blend1
+*.blend@
+
+# Keep optimized runtime assets:
+# .glb, .gltf, compressed textures and required public assets.

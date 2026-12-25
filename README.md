@@ -55,40 +55,63 @@ tomato-live/
 
 Versions should be pinned and reviewed during the first implementation milestone. This template avoids fabricated lockfiles; run the package manager to generate them after dependency review.
 
-## Quick start (scaffold only)
+## Quick start (Phase 0 backend foundation)
 
 ### Prerequisites
 
 - Node.js 22+
-- Docker Compose v2+
 - npm 10+
+- Docker Desktop / Docker Engine with Docker Compose v2+
 
-### Start infrastructure
+### 1. Start infrastructure
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d
+docker compose -f infra/docker-compose.yml ps
 ```
 
-### Backend
+This starts PostgreSQL 16 with PostGIS 3.4 (`localhost:5432`) and Redis 7 (`localhost:6379`) using local-development-only credentials.
+
+### 2. Backend setup and commands
 
 ```bash
 cd backend
 cp .env.example .env
-npm install
-npm run dev
+npm ci
 ```
 
-The backend entry point will be implemented in the first backend milestone. Until then, its scripts and module folders are planning scaffolding.
+Available backend scripts:
+
+- `npm run dev` — start API in watch mode (`tsx watch src/server.ts`)
+- `npm run build` — compile TypeScript (`src/` only) to `dist/`
+- `npm start` — run production build (`node dist/server.js`)
+- `npm run typecheck` — strict TypeScript check across `src/` and `test/`
+- `npm run lint` — ESLint check across `src/` and `test/`
+- `npm run format:check` / `npm run format` — Prettier formatting check / write
+- `npm test` — run unit and Fastify API tests (`vitest run`)
+- `npm run test:watch` — run Vitest in watch mode
+- `npm run test:coverage` — run unit/API tests with V8 coverage
+- `npm run test:integration` — run PostgreSQL/PostGIS & Redis integration tests (requires running services)
+
+### Health and readiness endpoints
+
+- `GET /health` — process liveness (`200 { "status": "ok", "service": "tomato-live-api" }`); does not depend on external services.
+- `GET /ready` — dependency readiness (`200 { "status": "ready", "dependencies": { "postgres": "ok", "redis": "ok" } }` or `503` when PostgreSQL or Redis is unavailable).
+- `GET /docs` — Swagger UI for the OpenAPI contract.
+
+### Troubleshooting
+
+- **Environment validation error on startup:** Ensure `backend/.env` exists with valid `DATABASE_URL` (`postgresql://...`), `REDIS_URL` (`redis://...`), `JWT_SECRET` (32+ chars), and `PAYMENT_WEBHOOK_SECRET` (16+ chars). In `NODE_ENV=production`, placeholder secrets are rejected.
+- **`/ready` returns `503`:** Confirm Docker Desktop/Engine is running and `docker compose -f infra/docker-compose.yml ps` shows `postgres` and `redis` as `healthy`.
+- **`npm ci` fails:** Ensure Node.js 22+ is active (`node -v`) and `backend/package-lock.json` is present.
 
 ### Frontend
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
-
-The frontend entry point will be implemented in the visual-shell milestone.
 
 ## Required API contract
 
@@ -134,9 +157,10 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Area | Status |
 |---|---|
 | Monorepo structure and project guidance | Scaffolded |
-| Backend runtime and modules | Planned; folders/contracts prepared |
+| Backend Phase 0 foundation (env, Fastify, logging, errors, DB/Redis lifecycle, CI, unit/API tests) | Implemented |
+| Backend domain modules (auth, orders, payments, riders, dispatch, SSE, AI support) | Planned; not implemented yet |
 | OpenAPI contract | Starter contract included; validate/update during implementation |
-| PostgreSQL/PostGIS + Redis local services | Compose scaffold included |
+| PostgreSQL/PostGIS + Redis local services | Compose config validated; requires running Docker daemon |
 | Async dispatch and race safety | Not implemented yet |
 | Payments webhook | Contract and security requirements documented; not implemented yet |
 | SSE tracking and ETA | Contract documented; not implemented yet |

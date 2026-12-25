@@ -4,12 +4,22 @@
  */
 export interface SupportTools {
   getOrderSnapshot(input: { orderId: string; actorId: string }): Promise<{
-    id: string; status: string; total: number; updatedAt: string;
+    id: string;
+    status: string;
+    total: number;
+    updatedAt: string;
   } | null>;
   getLatestRiderLocation(input: { orderId: string; actorId: string }): Promise<{
-    lat: number; lng: number; recordedAt: string; stale: boolean;
+    lat: number;
+    lng: number;
+    recordedAt: string;
+    stale: boolean;
   } | null>;
-  getOrderTimeline(input: { orderId: string; actorId: string }): Promise<Array<{
-    type: string; occurredAt: string; metadata: Record<string, unknown>;
-  }>>;
+  getOrderTimeline(input: { orderId: string; actorId: string }): Promise<
+    Array<{
+      type: string;
+      occurredAt: string;
+      metadata: Record<string, unknown>;
+    }>
+  >;
 }

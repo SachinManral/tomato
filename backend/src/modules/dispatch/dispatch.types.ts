@@ -16,7 +16,11 @@ export interface DispatchOffer {
 export interface DispatchRepository {
   claimReadyOrder(orderId: string): Promise<boolean>;
   findEligibleRiders(orderId: string, radiusMeters: number): Promise<DispatchCandidate[]>;
-  createReservedOffer(orderId: string, riderId: string, ttlSeconds: number): Promise<DispatchOffer | null>;
+  createReservedOffer(
+    orderId: string,
+    riderId: string,
+    ttlSeconds: number,
+  ): Promise<DispatchOffer | null>;
   expireOfferIfPending(offerId: string, now: Date): Promise<boolean>;
   acceptOfferIfValid(offerId: string, riderId: string, now: Date): Promise<boolean>;
 }

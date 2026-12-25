@@ -1,4 +1,3 @@
-import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
@@ -77,21 +76,6 @@ export async function registerEvalActorRoutes(
   const allowlistedIps = options.env.EVAL_ALLOWED_IPS.split(',')
     .map((ip) => ip.trim())
     .filter(Boolean);
-  await app.register(rateLimit, {
-    global: false,
-    redis: options.rateLimitRedis,
-    keyGenerator: (request) => request.ip,
-    errorResponseBuilder: (request, context) => ({
-      error: {
-        code: 'RATE_LIMITED',
-        message: 'Too many evaluator provisioning requests',
-        request_id: request.id,
-        details: [],
-      },
-      statusCode: context.statusCode,
-    }),
-  });
-
   app.post<{ Body: EvalActorsInput }>(
     '/api/eval/actors',
     {

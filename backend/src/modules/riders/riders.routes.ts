@@ -30,6 +30,8 @@ export async function registerRiderRoutes(
   app.post<{ Params: { id: string }; Body: RiderLocationInput }>(
     '/api/riders/:id/location',
     {
+      bodyLimit: 1024,
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
       preHandler: [authenticated],
       schema: {
         ...riderLocationSchema,
@@ -69,6 +71,7 @@ export async function registerRiderRoutes(
   app.get<{ Params: { id: string } }>(
     '/api/riders/:id/offers',
     {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
       preHandler: [authenticated],
       schema: {
         ...riderParamsSchema,

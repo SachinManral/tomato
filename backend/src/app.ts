@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
 import jwt from '@fastify/jwt';
 import type { Redis } from 'ioredis';
 import swagger from '@fastify/swagger';
@@ -80,6 +82,27 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
   registerErrorHandler(app);
+
+  if (options.rateLimitRedis) {
+    await app.register(rateLimit, {
+      global: false,
+      redis: options.rateLimitRedis,
+      keyGenerator: (request) => {
+        const authorization = request.headers.authorization;
+        if (!authorization) return request.ip;
+        return createHash('sha256').update(authorization, 'utf8').digest('hex');
+      },
+      errorResponseBuilder: (request, context) => ({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many requests',
+          request_id: request.id,
+          details: [],
+        },
+        statusCode: context.statusCode,
+      }),
+    });
+  }
 
   const postgresProbe: DependencyProbe =
     options.postgresProbe ??

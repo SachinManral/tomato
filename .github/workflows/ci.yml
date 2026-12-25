@@ -44,8 +44,6 @@ jobs:
       - run: npm ci
       - run: npm audit
       - run: npm audit --omit=dev
-      - name: Print canonical formatting for orders integration test
-        run: npm exec prettier -- test/integration/orders.test.ts
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck

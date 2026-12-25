@@ -223,12 +223,19 @@ paths:
   /api/payments/webhook:
     post:
       summary: Verify signed mock payment webhook
+      description: >-
+        The HMAC-SHA256 message is the exact UTF-8 bytes of the timestamp, a period,
+        and the unmodified raw JSON request body. The handler verifies the signature
+        before parsing event data. The body is limited to 64 KiB.
       security: []
       parameters:
         - in: header
           name: X-Signature
           required: true
-          schema: { type: string, pattern: '^t=(0|[1-9][0-9]{0,11}),v1=[a-fA-F0-9]{64}
+          schema:
+            type: string
+            pattern: '^t=(0|[1-9][0-9]{0,11}),v1=[a-fA-F0-9]{64}$'
+            example: 't=1766649600,v1=<hex-hmac-sha256>'
       requestBody:
         required: true
         content:
@@ -238,16 +245,29 @@ paths:
               additionalProperties: false
               required: [id, type, data]
               properties:
-                id: { type: string, minLength: 1, maxLength: 128 }
-                type: { type: string, enum: [payment.succeeded, payment.failed] }
+                id:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  pattern: '^[A-Za-z0-9._:-]+$'
+                type:
+                  type: string
+                  enum: [payment.succeeded, payment.failed]
                 data:
                   type: object
                   additionalProperties: false
                   required: [order_id, amount]
                   properties:
                     order_id: { type: string, format: uuid }
-                    amount: { type: integer, minimum: 0, maximum: 2147483647, description: Non-negative integer in the order currency's minor units }
-                    currency: { type: string, pattern: '^[A-Z]{3}
+                    amount:
+                      type: integer
+                      minimum: 0
+                      maximum: 2147483647
+                      description: Non-negative integer in the order currency's minor units
+                    currency:
+                      type: string
+                      pattern: '^[A-Z]{3}$'
+                      description: Optional; if supplied it must match the order currency
       responses:
         '200': { description: Webhook processed or safely replayed }
         '400': { description: Invalid signed JSON or event schema }

@@ -25,7 +25,7 @@ export async function registerPaymentRoutes(
   );
 
   // Event validation is performed by the strict Zod schema after signature verification.
-  // Keep Fastify's OpenAPI schema for documentation without parsing the signed bytes first.
+  // Keep Fastify's OpenAPI schema for documentation without parsing signed bytes first.
   app.setValidatorCompiler(() => () => true);
   const repository = new PaymentsRepository(options.pool);
 
@@ -42,34 +42,7 @@ export async function registerPaymentRoutes(
         properties: {
           'x-signature': {
             type: 'string',
-            pattern: '^t=[0-9]{1,12},v1=[a-fA-F0-9]{64}
-    handler: async (request, reply) => {
-      const rawBody = request.body;
-      if (!Buffer.isBuffer(rawBody)) {
-        throw new AppError('INVALID_WEBHOOK_BODY', 'Webhook body must be JSON bytes', 400);
-      }
-
-      verifyPaymentWebhookSignature({
-        signatureHeader: request.headers['x-signature'],
-        rawBody,
-        secret: options.env.PAYMENT_WEBHOOK_SECRET,
-        toleranceSeconds: options.env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
-      });
-
-      let decoded: unknown;
-      try {
-        decoded = JSON.parse(rawBody.toString('utf8'));
-      } catch {
-        throw new AppError('INVALID_WEBHOOK_JSON', 'Webhook body is not valid JSON', 400);
-      }
-
-      const event = parsePaymentWebhookEvent(decoded);
-      const result = await repository.processWebhook(event);
-      return reply.code(200).send(result);
-    },
-  });
-}
-,
+            pattern: '^t=(0|[1-9][0-9]{0,11}),v1=[a-fA-F0-9]{64}$',
           },
         },
       },
@@ -78,7 +51,12 @@ export async function registerPaymentRoutes(
         additionalProperties: false,
         required: ['id', 'type', 'data'],
         properties: {
-          id: { type: 'string', minLength: 1, maxLength: 128 },
+          id: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 128,
+            pattern: '^[A-Za-z0-9._:-]+$',
+          },
           type: { type: 'string', enum: ['payment.succeeded', 'payment.failed'] },
           data: {
             type: 'object',
@@ -87,34 +65,7 @@ export async function registerPaymentRoutes(
             properties: {
               order_id: { type: 'string', format: 'uuid' },
               amount: { type: 'integer', minimum: 0, maximum: 2147483647 },
-              currency: { type: 'string', pattern: '^[A-Z]{3}
-    handler: async (request, reply) => {
-      const rawBody = request.body;
-      if (!Buffer.isBuffer(rawBody)) {
-        throw new AppError('INVALID_WEBHOOK_BODY', 'Webhook body must be JSON bytes', 400);
-      }
-
-      verifyPaymentWebhookSignature({
-        signatureHeader: request.headers['x-signature'],
-        rawBody,
-        secret: options.env.PAYMENT_WEBHOOK_SECRET,
-        toleranceSeconds: options.env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
-      });
-
-      let decoded: unknown;
-      try {
-        decoded = JSON.parse(rawBody.toString('utf8'));
-      } catch {
-        throw new AppError('INVALID_WEBHOOK_JSON', 'Webhook body is not valid JSON', 400);
-      }
-
-      const event = parsePaymentWebhookEvent(decoded);
-      const result = await repository.processWebhook(event);
-      return reply.code(200).send(result);
-    },
-  });
-}
- },
+              currency: { type: 'string', pattern: '^[A-Z]{3}$' },
             },
           },
         },
@@ -126,7 +77,10 @@ export async function registerPaymentRoutes(
           properties: {
             received: { type: 'boolean' },
             duplicate: { type: 'boolean' },
-            payment_status: { type: 'string', enum: ['PENDING', 'SUCCEEDED', 'FAILED', 'REFUNDED'] },
+            payment_status: {
+              type: 'string',
+              enum: ['PENDING', 'SUCCEEDED', 'FAILED', 'REFUNDED'],
+            },
           },
         },
       },

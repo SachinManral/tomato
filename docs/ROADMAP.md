@@ -435,5 +435,5 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 0 & 0.1 (Engineering baseline & stabilization):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1A & 1A.1 (PostgreSQL/PostGIS migration infrastructure):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1B.1 (Core actors, restaurants, riders and catalog schema):** Verified by GitHub Actions run #25, including real PostgreSQL/PostGIS and Redis integration tests.
-- **Phase 2 (Authentication, roles and evaluator actors):** Implementation merged in PR #9; AJV schema config corrected in remediation CI; unit tests and static checks pass, but Phase 2 verified only after remediation CI passes with real PostgreSQL/PostGIS and Redis.
+- **Phase 2 (Authentication, roles and evaluator actors):** Implementation merged in PR #9; verified by GitHub Actions run #31 (51792649599) with PostgreSQL/PostGIS and Redis integration tests; all 16 integration tests pass.
 - **Later domain APIs and workflows:** Orders, payments, live location ingestion, dispatch, SSE and AI support are not implemented yet.

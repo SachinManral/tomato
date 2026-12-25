@@ -167,7 +167,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Backend Phase 0 / 0.1 foundation and stabilization | Implemented; CI run #19 passed |
 | PostgreSQL/PostGIS migration runner (Phase 1A / 1A.1) | Implemented; CI run #19 passed |
 | Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Verified by GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046), including 10 PostgreSQL/PostGIS and Redis integration tests |
-| Authentication and evaluator actor endpoint | Phase 2 implementation on `feat/phase-2-auth-eval-actors`; AJV schema config corrected; CI verification pending after remediation CI passes |
+| Authentication and evaluator actor endpoint | Phase 2 implementation on `feat/phase-2-auth-eval-actors`; verified by GitHub Actions run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
 | Orders, order items and idempotency | Not implemented |
 | Payment webhook processing | Signature utility exists; webhook route, persistence and replay handling not implemented |
 | Rider location ingestion and presence | Not implemented |

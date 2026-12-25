@@ -26,14 +26,14 @@ describe('Phase 1B.1 core domain schema integration', () => {
 
   it('applies all repository migrations in a custom schema and is idempotent on re-run', async () => {
     const first = await runMigrations({ pool, schema: testSchema });
-    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005', '006']);
+    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005', '006', '007']);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyAppliedCount).toBe(6);
+    expect(second.alreadyAppliedCount).toBe(7);
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
-    expect(verified.applied).toHaveLength(6);
+    expect(verified.applied).toHaveLength(7);
     expect(verified.applied.map((m) => m.version)).toEqual([
       '001',
       '002',
@@ -41,6 +41,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
       '004',
       '005',
       '006',
+      '007',
     ]);
 
     const tablesResult = await pool.query<{ tablename: string }>(
@@ -58,6 +59,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
       'payment_webhook_events',
       'payments',
       'restaurants',
+      'rider_offers',
       'riders',
       'schema_migrations',
     ]);
@@ -71,6 +73,9 @@ describe('Phase 1B.1 core domain schema integration', () => {
     expect(indexNames.has('idx_restaurants_active')).toBe(true);
     expect(indexNames.has('idx_riders_active_available')).toBe(true);
     expect(indexNames.has('idx_riders_location_gist')).toBe(true);
+    expect(indexNames.has('idx_riders_presence_freshness')).toBe(true);
+    expect(indexNames.has('uq_rider_offers_order_pending')).toBe(true);
+    expect(indexNames.has('idx_rider_offers_rider_pending')).toBe(true);
     expect(indexNames.has('idx_menu_items_restaurant_available')).toBe(true);
   });
 

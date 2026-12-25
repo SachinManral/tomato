@@ -42,7 +42,7 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 ## Current state (2026-12-25)
 
 - **Phase 1B.1 baseline verified:** GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046) passed migration 001/002 apply and idempotency checks, checksum verification, 10 real PostgreSQL/PostGIS and Redis integration tests, backend checks/build, and frontend typecheck/build. Local Docker Desktop was unavailable during local recovery; native PostgreSQL port 5432 was left untouched.
-- **Phase 2 implementation verified:** Remediation CI passes; migration 003 geography column and GiST index confirmed; evaluator request validation with `additionalProperties: false` enforced; rate-limited responses return 429 with `RATE_LIMITED` code. Phase 2 is verified and ready for release gate.
+- **Phase 2 implementation verified:** AJV schema configuration corrected ( Fastify factory `ajv.customOptions` ), migration 003 geography column and GiST index confirmed; evaluator request validation with `additionalProperties: false` enforced; rate-limited responses return 429 with `RATE_LIMITED` code. Unit tests and static checks pass, but Phase 2 is not verified until remediation CI passes with real PostgreSQL/PostGIS and Redis service containers.
 
 - **Phase 0 & Phase 0.1 stabilization implemented** on branch `fix/phase-0-stabilization`:
   - Strict TypeScript (`tsconfig.json` for `src/`, `tsconfig.typecheck.json` for `src/` + `test/`), ESLint 9 flat config, Prettier, Vitest + V8 coverage, and `backend/package-lock.json`.

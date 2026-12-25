@@ -39,6 +39,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       resolveRequestId(req.headers[REQUEST_ID_HEADER], {
         trustExternal: env.TRUST_REQUEST_ID_HEADER,
       }),
+    ajv: {
+      customOptions: {
+        removeAdditional: false,
+      },
+    },
   });
 
   app.addHook('onSend', async (request, reply) => {

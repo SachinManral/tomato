@@ -9,7 +9,6 @@ import { EVAL_LIMITS, provisionEvaluatorActors, type EvalActorsInput } from './e
 const evalActorsRequestSchema = {
   type: 'object',
   additionalProperties: false,
-  ajv: { options: { removeAdditional: 'never' } },
   required: ['riders', 'restaurants', 'customers', 'near', 'rider_capacity'],
   properties: {
     riders: { type: 'integer', minimum: 0, maximum: EVAL_LIMITS.riders },
@@ -18,7 +17,6 @@ const evalActorsRequestSchema = {
     near: {
       type: 'object',
       additionalProperties: false,
-      ajv: { options: { removeAdditional: 'never' } },
       required: ['lat', 'lng'],
       properties: {
         lat: { type: 'number', minimum: -90, maximum: 90 },

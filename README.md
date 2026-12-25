@@ -1,8 +1,8 @@
 # Tomato Live
 
-A full-stack starter for a food-order dispatch and live-tracking platform. The repository is intentionally split into independently deployable `backend/` and `frontend/` applications. The first development milestone is to make the backend contract correct; the frontend is a polished operational shell and can evolve independently.
+A backend-first food-order dispatch and live-tracking platform in active development. The repository is split into independently installable `backend/` and `frontend/` applications. PostgreSQL/PostGIS migration infrastructure and the first core domain schema are implemented; the order, payment, location, dispatch, tracking and support workflows remain under development.
 
-> **Starter status:** this is a structured project template, not a completed dispatch implementation. Core modules, API contracts, infrastructure, and engineering guidance are scaffolded. Features listed as planned are not represented as working functionality.
+> **Current status:** the repository has a verified engineering foundation and an initial database schema. It is not yet a working end-to-end dispatch system. The status table below distinguishes implemented foundations from planned or unimplemented workflows.
 
 ## Product goals
 
@@ -40,22 +40,22 @@ tomato-live/
 └── WORKFLOWS.md             # Repeatable development and release workflows
 ```
 
-## Proposed stack
+## Technology stack
 
-| Layer | Choice | Why |
+| Layer | Implemented choice | Current role |
 |---|---|---|
-| Backend | Node.js 22, TypeScript, Fastify | Fast HTTP, schema-first validation, clean plugin/module boundaries |
-| Persistence | PostgreSQL + PostGIS | Transactional order/offer invariants and spatial rider queries |
-| Queue/cache | Redis + BullMQ | Durable asynchronous dispatch, delayed offer expiry, rate limiting, ephemeral presence |
-| Realtime | Server-Sent Events (SSE) | Simple one-way order tracking stream, reconnect-friendly |
-| API docs | OpenAPI 3.1 + Swagger UI at `/docs` | Explicit, testable API contract |
-| Frontend | Next.js App Router, React, TypeScript, Tailwind CSS | Separate deployable product UI |
-| Motion / 3D | GSAP, Three.js / React Three Fiber, Drei (progressive enhancement) | Subtle premium motion and optional city/route visualisation |
-| Tests | Vitest, Fastify inject, Testcontainers (as needed), Playwright | Unit, API, concurrency and browser coverage |
+| Backend | Node.js 22, TypeScript, Fastify 5 | API foundation and modular backend |
+| Persistence | PostgreSQL 16 + PostGIS 3.4 | Durable state and spatial data foundation |
+| Queue/cache | Redis 7 + BullMQ 5 | Queue and ephemeral-state infrastructure; dispatch worker is not implemented yet |
+| Realtime | Server-Sent Events (SSE) | Selected tracking transport; endpoint is not implemented yet |
+| API docs | OpenAPI 3.1 + Swagger UI | Starter contract at `backend/openapi/openapi.yaml`; implementation is still pending |
+| Frontend | Next.js 15, React 19, TypeScript | Operations dashboard scaffold |
+| Motion / 3D | GSAP; 3D deferred | Optional progressive enhancement, not a core dependency |
+| Tests | Vitest, Fastify inject, PostgreSQL/PostGIS and Redis CI services | Unit/API/integration verification |
 
-Versions should be pinned and reviewed during the first implementation milestone. This template avoids fabricated lockfiles; run the package manager to generate them after dependency review.
+Dependency versions and security advisories are reviewed through the package manifests, lockfiles, CI and `docs/DEPENDENCY-SECURITY.md`.
 
-## Quick start (Phase 0 backend foundation)
+## Quick start
 
 ### Prerequisites
 
@@ -132,7 +132,7 @@ The following paths and test hooks must remain exact. See [`docs/API-CONTRACT.md
 - `POST /api/payments/webhook`
 - `POST /api/support/ask`
 
-Order responses must include `id`, `status`, and `total`. The payment webhook secret used by the evaluation environment is documented as an environment variable in `.env.example`; never commit a real production secret.
+Order responses must include `id`, `status`, and `total`. The payment webhook signing key is supplied through the `PAYMENT_WEBHOOK_SECRET` environment variable. Store its value only in deployment secrets; never commit it to the repository.
 
 ## Development order
 
@@ -162,34 +162,26 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 
 | Area | Status |
 |---|---|
-| Monorepo structure and project guidance | Scaffolded |
-| Backend Phase 0 foundation (env, Fastify, logging, errors, DB/Redis lifecycle, CI, unit/API tests) | Implemented |
-| Backend domain modules (auth, orders, payments, riders, dispatch, SSE, AI support) | Planned; not implemented yet |
-| OpenAPI contract | Starter contract included; validate/update during implementation |
-| PostgreSQL/PostGIS + Redis local services | Compose config validated; requires running Docker daemon |
-| Async dispatch and race safety | Not implemented yet |
-| Payments webhook | Contract and security requirements documented; not implemented yet |
-| SSE tracking and ETA | Contract documented; not implemented yet |
-| AI support tools | Tool boundary documented; not implemented yet |
-| Frontend dashboard | Design direction and structure prepared; not implemented yet |
-| Load simulator | Planned; script placeholder included |
-| CI | Starter workflow included; activate as implementation lands |
-
-## AI usage log
-
-Maintain a dated, factual log here. Record tool name, task, files affected, and what was manually verified. Do not claim generated code was tested unless the exact test command was run and passed.
-
-| Date | Tool | Task | Verification |
-|---|---|---|---|
-| 2026-12-25 | ChatGPT | Created initial project structure, contracts and development docs from the supplied brief and workflow PDF | ZIP contents and YAML/JSON structure to be checked before handoff; application behavior not implemented |
+| Monorepo structure, project guidance and CI | Implemented |
+| Backend Phase 0 / 0.1 foundation and stabilization | Implemented; CI run #19 passed |
+| PostgreSQL/PostGIS migration runner (Phase 1A / 1A.1) | Implemented; CI run #19 passed |
+| Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Migration and integration tests merged in PR #6; latest main CI run #21 failed at formatting before executing backend tests |
+| Authentication and evaluator actor endpoint | Not implemented |
+| Orders, order items and idempotency | Not implemented |
+| Payment webhook processing | Signature utility exists; webhook route, persistence and replay handling not implemented |
+| Rider location ingestion and presence | Not implemented |
+| Offers, assignments and asynchronous dispatch | Not implemented |
+| SSE tracking and ETA | Not implemented |
+| AI support endpoint and tools | Support tool scaffold exists; end-to-end integration not implemented |
+| Frontend dashboard | Static operational UI scaffold; not connected to live APIs |
+| Dispatch load simulator | Placeholder only; planned after API/evaluator actor support |
+| OpenAPI | Starter contract; must be kept in sync with implemented endpoints |
 
 ## Reference direction
 
-The supplied Premium Website Workflow PDF (pages 1–8) recommends visual research, a deliberate stack, generating/compressing 3D assets, building structure before motion/polish, reusing a few strong components, and adding only the backend the product needs. Tomato Live applies those principles to a product dashboard: map and operational data remain primary; 3D is optional and progressively loaded.
-
-The referenced `alagappan567` GitHub profile includes public projects such as `cafe-3d-scroll`, `travel-agency`, and `fanta`. The inspiration is limited to polished visual craft, scroll/motion quality and immersive presentation patterns; no source code or assets are copied.
+The visual direction prioritizes operational clarity: map and dispatch data remain primary, while 3D is optional and progressively loaded. Any external design references inform visual quality only; source code and assets must not be copied.
 
 
 ## Backend-first delivery and Agile process
 
-Development is backend-first. Follow the phased implementation scope and release gates in [docs/ROADMAP.md](docs/ROADMAP.md), and the iteration process, Definition of Ready/Done, testing policy and security/performance checklists in [docs/AGILE-METHODOLOGY.md](docs/AGILE-METHODOLOGY.md). The repository is a scaffold until the corresponding phase exit criteria have been demonstrated by tests and recorded evidence.
+Development is backend-first. Follow the phased implementation scope and release gates in [docs/ROADMAP.md](docs/ROADMAP.md), and the iteration process, Definition of Ready/Done, testing policy and security/performance checklists in [docs/AGILE-METHODOLOGY.md](docs/AGILE-METHODOLOGY.md). A phase is complete only after its exit criteria have been demonstrated by tests and recorded evidence.

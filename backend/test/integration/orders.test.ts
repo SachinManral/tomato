@@ -75,7 +75,7 @@ describe('Phase 3 orders integration', () => {
     },
   });
 
-  async function createOrder(key = randomUUID(), body = payload(), auth = customerToken) {
+  async function createOrder(key: string = randomUUID(), body = payload(), auth = customerToken) {
     return app.inject({
       method: 'POST',
       url: '/api/orders',

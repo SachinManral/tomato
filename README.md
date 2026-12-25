@@ -172,7 +172,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Rider location ingestion and presence (Phase 5) | Verified on `main` (PR [#17](https://github.com/SachinManral/tomato/pull/17) merged) |
 | PostGIS eligible-rider candidate query | Verified on `main`; performance benchmark pending |
 | Pending rider-offer storage and read API | Verified on `main` |
-| Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Implemented on `feat/phase-6-async-dispatch`; awaiting CI verification |
+| Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Stabilizing on `fix/phase-6-ci-and-recovery`; awaiting CI verification |
 | SSE tracking and ETA | Not implemented |
 | AI support endpoint and tools | Interface scaffold only; end-to-end support not implemented |
 | Frontend dashboard | Static operations UI scaffold; not connected to live APIs |

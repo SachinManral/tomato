@@ -42,7 +42,7 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 ## Current state (2026-12-25)
 
 - **Phase 1B.1 baseline verified:** GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046) passed migration 001/002 apply and idempotency checks, checksum verification, 10 real PostgreSQL/PostGIS and Redis integration tests, backend checks/build, and frontend typecheck/build. Local Docker Desktop was unavailable during local recovery; native PostgreSQL port 5432 was left untouched.
-- **Phase 3 (Order lifecycle and idempotent creation M2):** Corrective implementation is being rebuilt on an isolated repair branch. Verification is pending successful PostgreSQL/PostGIS integration tests and GitHub Actions on the repair commit; prior runs #31–#34 do not verify the repaired implementation.
+- **Phase 3 (Order lifecycle and idempotent creation M2): VERIFIED on main.** GitHub Actions [run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813) passed 49 unit tests and 25 PostgreSQL/PostGIS + Redis integration tests (including 9 order integration tests), formatting, lint, typecheck, backend build, frontend typecheck/build, migration application (001–005), idempotent re-run, and checksum verification with no mismatches. The verified implementation is merged in commit `c493dda907fb1266e46a97b0b035e046e706c619`.
 
 - **Phase 0 & Phase 0.1 stabilization implemented** on branch `fix/phase-0-stabilization`:
   - Strict TypeScript (`tsconfig.json` for `src/`, `tsconfig.typecheck.json` for `src/` + `test/`), ESLint 9 flat config, Prettier, Vitest + V8 coverage, and `backend/package-lock.json`.
@@ -55,7 +55,7 @@ Update this file when a fact is likely to matter across future work sessions. Ke
   - SQL-first migration runner on `pg` (`src/db/migrate.ts`, `src/db/migration-loader.ts`, `src/db/migration-status.ts`, `src/db/reset-dev.ts`) using a two-integer advisory lock (`pg_try_advisory_lock(1953459553, 1)`) with bounded polling, SHA-256 checksums, `schema_migrations`, `lock_timeout`/`statement_timeout`, `-- migration: no-transaction` support, and boundary-enforced `resetDevDatabase()` safety.
   - Initial extension migration `backend/migrations/001_enable_extensions.sql` (PostGIS with WGS 84 SRID 4326 convention) and `withTransaction` helper in `src/plugins/postgres.ts`.
   - Unit tests (`test/unit/migrations.test.ts`), integration tests (`test/integration/migrations.test.ts`), and CI migration verification in `.github/workflows/ci.yml`.
-- **Remaining limitations:** Orders, payments, live location ingestion, dispatch, SSE and support APIs remain unimplemented. The local Docker engine is unavailable; Phase 2 database/Redis integration verification relies on CI service containers.
+- **Remaining limitations:** Payment webhook processing, live location ingestion, asynchronous rider dispatch, offer management, SSE tracking/ETA and end-to-end support APIs remain unimplemented or incomplete. Phase 3 database verification ran against GitHub Actions PostgreSQL/PostGIS and Redis service containers; local Docker Desktop was unavailable during local recovery.
 
 ## Known open questions to resolve during implementation
 

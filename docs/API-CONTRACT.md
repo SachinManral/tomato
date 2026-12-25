@@ -15,7 +15,11 @@ All paths below are exact. Use `/api` as the route prefix. JSON errors use one c
 
 ## Authentication
 
-Use JWT bearer tokens. Roles: `customer`, `restaurant`, `rider`, `admin`. Every resource lookup must enforce ownership/role policy. The evaluator actor endpoint is disabled unless `EVAL_ENABLED=true`.
+Use HS256 JWT bearer tokens with claims `sub` (actor UUID), `role` (`customer`, `restaurant`, `rider`, or `admin`), unique `jti`, configured `iss`/`aud`, `iat`, and `exp`. `JWT_TOKEN_TTL_SECONDS` defaults to 3600 and is bounded to 60–86400 seconds. Every protected request verifies the signature, algorithm, issuer, audience, expiry, actor existence, active state, and database role. Authorization compares the authenticated actor ID to the resource owner; a role alone does not grant cross-actor access. No public registration or password-login route is defined.
+
+Authentication failures use the shared error envelope with `AUTHENTICATION_REQUIRED`, `INVALID_TOKEN`, `ACTOR_NOT_FOUND`, `ACTOR_INACTIVE`, or `ACTOR_ROLE_MISMATCH`. Role and ownership failures use `FORBIDDEN_ROLE`, `ADMIN_REQUIRED`, or `RESOURCE_FORBIDDEN`.
+
+Production requires a `JWT_SECRET` with at least 43 characters of secret material. Keep it in the deployment secret store. Rotating the secret invalidates outstanding tokens signed with the old value. The evaluator endpoint is disabled unless `EVAL_ENABLED=true`.
 
 ## Required endpoints
 
@@ -118,6 +122,16 @@ Response shape (keep keys and nesting exactly):
 ```
 
 Protect this hook from public abuse; enable only on the dedicated evaluator deployment and rate-limit it.
+
+Provisioning bounds are 150 riders, 50 restaurants, 500 customers, 600 total actors per request, and rider capacity 1–20. Request bodies are capped at 8 KiB; unknown properties are rejected. Zero actor counts are valid. Production requires `EVAL_ALLOWED_IPS`, a comma-separated list of exact IPv4/IPv6 peer addresses. CIDR ranges are not accepted. Any configured list is enforced in every environment. Fastify does not trust forwarded IP headers, so deployments behind a proxy must also restrict access at the trusted ingress. A Redis-backed route limit allows 10 requests per minute per peer IP.
+
+Rider actor/profile and initial WGS 84 geography location, restaurant actor/profile and customer actor rows are inserted in one transaction. Restaurant fixtures use clearly labeled evaluator names and addresses. Tokens are returned only after commit. Admin actors are not provisioned. The feature requires the forward-only migration `003_rider_initial_locations.sql`.
+
+Configuration behavior:
+
+- Development: disabled by default; when explicitly enabled, an allowlist is optional but enforced if set.
+- CI: integration tests enable it inside the test process, allow loopback peer addresses, and use real PostgreSQL/PostGIS and Redis services.
+- Production/evaluation deployment: startup rejects `EVAL_ENABLED=true` without `EVAL_ALLOWED_IPS`; Redis is required for rate limiting. Leave the flag false outside a dedicated evaluation environment.
 
 ## Support ask
 

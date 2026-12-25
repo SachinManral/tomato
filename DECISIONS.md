@@ -85,3 +85,21 @@ Record decisions that constrain future implementation. New decisions should incl
   - Represent catalog prices as integer minor currency units (`price_minor >= 0`) with 3-letter uppercase ISO currency codes (`CHAR(3)`).
 - **Alternatives:** Trigger-based actor-type validation; floating-point or `NUMERIC` prices without minor-unit convention; `ON DELETE CASCADE`.
 - **Consequences:** Zero trigger complexity; impossible to attach a `customer` or `rider` actor to a `restaurants` row; safe monetary arithmetic; operational records are protected from accidental cascade deletion.
+
+## D-010 — Database-backed JWT identity and guarded evaluator provisioning
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Phase 2 needs reusable role authorization and evaluator-issued tokens that cannot outlive actor deactivation or actor-type changes.
+- **Choice:** Pin JWT verification to HS256 and configured issuer/audience; validate each token subject against the active PostgreSQL actor row on every protected request. Enforce ownership through shared policy helpers. Keep evaluator provisioning disabled by default, require an exact IP allowlist in production, apply a Redis-backed route limit, and persist all requested actor/profile rows in one transaction.
+- **Alternatives:** Trust signed role claims until token expiry; rely on role checks without owner checks; use a process-local evaluator rate counter; return tokens before database commit.
+- **Consequences:** Actor state changes take effect immediately for authentication; production evaluator deployment needs Redis and explicit network configuration; authentication adds one indexed actor lookup per protected request.
+
+## D-011 — Persist evaluator rider seed coordinates as PostGIS geography
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Phase 2 evaluator requests supply a common initial location, but the Phase 1B.1 riders table has no location column.
+- **Choice:** Add nullable `riders.location GEOGRAPHY(Point, 4326)` and a partial GiST index in forward-only migration 003. Evaluator provisioning writes the supplied coordinate with longitude-first `ST_MakePoint` ordering.
+- **Alternatives:** Drop initial rider locations from evaluator provisioning; store unindexed latitude/longitude columns; add a standalone location history subsystem in Phase 2.
+- **Consequences:** Evaluator riders have the requested initial position for future proximity work; the value is not a timestamped live ping and must not be treated as fresh GPS until the location phase adds freshness semantics.

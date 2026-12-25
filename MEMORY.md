@@ -41,6 +41,9 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 
 ## Current state (2026-12-25)
 
+- **Phase 1B.1 baseline verified:** GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046) passed migration 001/002 apply and idempotency checks, checksum verification, 10 real PostgreSQL/PostGIS and Redis integration tests, backend checks/build, and frontend typecheck/build. Local Docker Desktop was unavailable during local recovery; native PostgreSQL port 5432 was left untouched.
+- **Phase 2 implementation in progress** on `feat/phase-2-auth-eval-actors`; do not mark complete until CI validates the dependency upgrades, auth/evaluator tests, and new migration 003.
+
 - **Phase 0 & Phase 0.1 stabilization implemented** on branch `fix/phase-0-stabilization`:
   - Strict TypeScript (`tsconfig.json` for `src/`, `tsconfig.typecheck.json` for `src/` + `test/`), ESLint 9 flat config, Prettier, Vitest + V8 coverage, and `backend/package-lock.json`.
   - Centralized Zod environment validation (`src/config/env.ts`) with safe boolean parsing (`EVAL_ENABLED`, `TRUST_REQUEST_ID_HEADER`), URL/protocol checks, production placeholder secret rejection, and no import-time `process.env` side effects.
@@ -52,11 +55,10 @@ Update this file when a fact is likely to matter across future work sessions. Ke
   - SQL-first migration runner on `pg` (`src/db/migrate.ts`, `src/db/migration-loader.ts`, `src/db/migration-status.ts`, `src/db/reset-dev.ts`) using a two-integer advisory lock (`pg_try_advisory_lock(1953459553, 1)`) with bounded polling, SHA-256 checksums, `schema_migrations`, `lock_timeout`/`statement_timeout`, `-- migration: no-transaction` support, and boundary-enforced `resetDevDatabase()` safety.
   - Initial extension migration `backend/migrations/001_enable_extensions.sql` (PostGIS with WGS 84 SRID 4326 convention) and `withTransaction` helper in `src/plugins/postgres.ts`.
   - Unit tests (`test/unit/migrations.test.ts`), integration tests (`test/integration/migrations.test.ts`), and CI migration verification in `.github/workflows/ci.yml`.
-- **Remaining limitations:** Domain tables/migrations (Phase 1B) and domain modules are not implemented yet; local Docker daemon was not running on this host so live Postgres/PostGIS & Redis integration tests await CI / Docker run.
+- **Remaining limitations:** Orders, payments, live location ingestion, dispatch, SSE and support APIs remain unimplemented. The local Docker engine is unavailable; Phase 2 database/Redis integration verification relies on CI service containers.
 
 ## Known open questions to resolve during implementation
 
-- Final auth model and token issuance for local/evaluation actor setup.
 - Exact cancellation permissions and cancellation cutoff rules; brief says “with cancellation rules” but does not fully specify them.
 - Whether rider capacity is measured by accepted offers or only PICKED_UP orders; choose and document a conservative reservation policy.
 - ETA provider strategy (routing API vs distance/speed model) and fallback behavior.

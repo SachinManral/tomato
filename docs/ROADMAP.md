@@ -1,6 +1,6 @@
 # Tomato Live — backend-first delivery plan
 
-**Status:** Phase 3 order lifecycle is verified on `main`; later mandatory workflows remain planned or in progress. Verification evidence is recorded in Section 6.  
+**Status:** Phases 0–4 are verified on `main`; Phase 5 is implemented on `feat/phase-5-rider-location-presence` and awaiting pull-request CI. Later mandatory workflows remain planned. Verification evidence is recorded in Section 6.  
 **Delivery approach:** Backend-first, incremental, test-driven, security-first.  
 **Primary objective:** Meet the exact evaluation contract while building a reliable system for 50,000 orders/day in one city.
 
@@ -187,7 +187,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ### Phase 4 — payment webhook and payment gate (M6)
 
-**Status:** Implementation in progress on `feat/phase-4-payment-webhook`; CI verification pending.  
+**Status:** VERIFIED on `main`; signed-webhook and payment-gate integration tests pass in the full CI run [#51818818593](https://github.com/SachinManral/tomato/actions/runs/51818818593).  
 **Planning estimate:** 1–2 days  
 **Priority:** P0
 
@@ -213,28 +213,24 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ### Phase 5 — rider profiles, location ingestion and presence (M3)
 
-**Planning estimate:** 2–3 days  
+**Status:** Implemented on `feat/phase-5-rider-location-presence`; pull-request CI verification pending.  
 **Priority:** P0
 
-**Scope**
+**Implemented scope**
 
-- Implement `POST /api/riders/:id/location` and `GET /api/riders/:id/offers`.
-- Validate latitude/longitude bounds, timestamp, heading and speed.
-- Authenticate matching rider or admin; reject spoofed rider IDs.
-- Accept frequent pings with a fast latest-location upsert and update presence.
-- Store latest durable location in PostGIS; add GiST index for geography proximity.
-- Use Redis GEO/TTL as a cache/acceleration layer where benchmarked beneficial.
-- Enforce offline after 60 seconds at query/dispatch time, not only via a periodic cleanup job.
-- Define history retention and avoid unbounded writes for every ping unless required.
-- Add rate limits, payload limits and stale/out-of-order ping handling.
+- `POST /api/riders/:id/location` with rider self-authorization and admin access.
+- Validate coordinate bounds, optional heading/speed and RFC 3339 `recorded_at`; reject samples older than the freshness window, too far in the future, or older than the latest stored sample.
+- Persist latest location as PostGIS geography, device sample time as `location_recorded_at`, and server receipt time as `last_seen_at`. A rejected sample never refreshes presence.
+- Add a bounded request body and Redis-backed token-scoped route limits (30 location writes/minute).
+- Add `GET /api/riders/:id/offers` with the exact `{ "offers": [{ "offer_id", "order_id" }] }` response; list only pending, unexpired offers.
+- Add the pending-offer table and uniqueness/index foundations required by Phase 6.
+- Add a PostGIS eligible-rider query using `ST_DWithin`, distance ordering, active/available checks, positive remaining capacity and the configured 60-second freshness window.
 
-**Exit criteria**
+**Remaining validation / exit evidence**
 
-- Location endpoint is authenticated, validated and tested.
-- Nearest-rider query uses spatial index and excludes stale/inactive riders.
-- Stale location cannot be treated as current or shown as live.
-- `GET /api/riders/:id/offers` returns exact `{ "offers": [{ "offer_id", "order_id" }] }` shape.
-- Load test records write throughput, query latency and database/Redis resource use.
+- CI must pass migration 007, rider route and repository integration tests before merge.
+- Benchmark sustained location writes and spatial candidate queries with representative rider volume; record p50/p95/p99 and query plans before claiming throughput targets.
+- Redis GEO is intentionally not added until benchmarks demonstrate value; PostgreSQL/PostGIS remains authoritative.
 
 ### Phase 6 — asynchronous dispatch and concurrency correctness (M4)
 

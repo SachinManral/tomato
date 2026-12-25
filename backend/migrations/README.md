@@ -4,10 +4,14 @@
 
 - **Naming:** `NNN_snake_case_description.sql` (e.g., `001_enable_extensions.sql`). Duplicate version numbers are rejected.
 - **Coordinate Reference System:** WGS 84 (`SRID 4326`) using `GEOGRAPHY(Point, 4326)` for distance/proximity queries in meters.
-- **Rider seed location:** Migration 003 adds nullable `riders.location GEOGRAPHY(Point, 4326)` and a GiST index. Phase 2 evaluator provisioning seeds this point from the request; it is an initial fixture location, not a timestamped live GPS ping.
+- **Rider location:** Migration 003 adds nullable `riders.location GEOGRAPHY(Point, 4326)` and a GiST index. Phase 2 evaluator provisioning seeds an initial fixture point. Migration 007 adds `location_recorded_at`, server-managed `last_seen_at`, optional telemetry, a freshness index and the pending-offer table. Seed coordinates alone do not mark a rider online; a live ping is required.
 - **Timestamps:** All timestamps are stored in UTC (`TIMESTAMPTZ` with `DEFAULT NOW()`).
 - **Schema isolation:** `runMigrations` sets `SET search_path TO "<schema>", public` before executing migration SQL and `RESET search_path` in `finally`, so unqualified tables are created in the configured schema while `public` PostGIS types remain resolvable.
 - **Line endings:** Normalized to LF before computing SHA-256 checksums.
+
+## Migration history
+
+- `007_rider_location_presence_and_offers.sql` adds durable rider location/presence timestamps and optional heading/speed metadata; it adds a freshness index and the pending-offer table with one-pending-offer-per-order uniqueness.
 
 ## Execution Guarantees
 

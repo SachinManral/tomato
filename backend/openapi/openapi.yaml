@@ -151,28 +151,59 @@ paths:
         '409': { description: Payment, cancellation or state transition conflict }
   /api/riders/{id}/location:
     post:
-      summary: Ingest rider location
+      summary: Ingest an authenticated rider GPS location
       parameters:
         - in: path
           name: id
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lat, lng]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+                heading: { type: number, minimum: 0, exclusiveMaximum: 360 }
+                speed_mps: { type: number, minimum: 0, maximum: 100 }
+                recorded_at: { type: string, format: date-time, maxLength: 40 }
       responses:
-        '202': { description: Location accepted }
+        '202':
+          description: Location accepted; last_seen_at is server receipt time
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, location_recorded_at, last_seen_at]
+                properties:
+                  accepted: { type: boolean, const: true }
+                  location_recorded_at: { type: string, format: date-time }
+                  last_seen_at: { type: string, format: date-time }
+        '400': { description: Invalid coordinates or timestamp }
+        '401': { description: Authentication required or invalid token }
+        '403': { description: Rider does not own this profile }
+        '409': { description: Stale, out-of-order or inactive rider location }
+        '413': { description: Location request exceeds 1 KiB }
   /api/riders/{id}/offers:
     get:
-      summary: List a rider's pending offers (evaluation hook)
+      summary: List a rider's pending, unexpired offers
       parameters:
         - in: path
           name: id
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Rider offers
+          description: Pending, unexpired rider offers
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RiderOffers' }
+        '401': { description: Authentication required or invalid token }
+        '403': { description: Rider does not own this profile }
   /api/riders/{id}/offers/{offerId}/accept:
     post:
       summary: Accept a rider offer before expiry

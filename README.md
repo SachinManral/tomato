@@ -2,7 +2,7 @@
 
 A backend-first food-order dispatch and live-tracking platform in active development. The repository is split into independently installable `backend/` and `frontend/` applications. PostgreSQL/PostGIS migration infrastructure and the first core domain schema are implemented; the order, payment, location, dispatch, tracking and support workflows remain under development.
 
-> **Current status:** the repository has a verified engineering foundation and an initial database schema. It is not yet a working end-to-end dispatch system. The status table below distinguishes implemented foundations from planned or unimplemented workflows.
+> **Current status:** the repository has a verified engineering foundation, core database schema, and Phase 3 order lifecycle with idempotent creation. It is not yet a working end-to-end dispatch system; payments, rider location ingestion, dispatch, live tracking and support remain future work.
 
 ## Product goals
 
@@ -168,7 +168,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | PostgreSQL/PostGIS migration runner (Phase 1A / 1A.1) | Implemented; CI run #19 passed |
 | Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Verified by GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046), including 10 PostgreSQL/PostGIS and Redis integration tests |
 | Authentication and evaluator actor endpoint | Phase 2 implementation on `feat/phase-2-auth-eval-actors`; verified by GitHub Actions run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
-| Orders, order items and idempotency | Phase 3 repair in progress; pending PostgreSQL integration tests and CI verification |
+| Orders, order items and idempotency | **Verified** by [GitHub Actions run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813): 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests, migrations 001–005, and backend/frontend checks passed |
 | Payment webhook processing | Signature utility exists; webhook route, persistence and replay handling not implemented |
 | Rider location ingestion and presence | Not implemented |
 | Offers, assignments and asynchronous dispatch | Not implemented |

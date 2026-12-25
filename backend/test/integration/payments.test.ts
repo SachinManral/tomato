@@ -240,11 +240,14 @@ describe('Phase 4 payment webhook integration', () => {
     const forged = await app.inject({
       method: 'POST',
       url: '/api/payments/webhook',
-      headers: { 'content-type': 'application/json', 'x-signature': 't=1,v1=' + '0'.repeat(64) },
+      headers: {
+        'content-type': 'application/json',
+        'x-signature': 't=' + Math.floor(Date.now() / 1000) + ',v1=' + '0'.repeat(64),
+      },
       payload: Buffer.from(body, 'utf8'),
     });
     expect(forged.statusCode).toBe(401);
-    expect(forged.json().error.code).toBe('WEBHOOK_TIMESTAMP_EXPIRED');
+    expect(forged.json().error.code).toBe('INVALID_WEBHOOK_SIGNATURE');
 
     const altered = await postWebhook(body + ' ', Math.floor(Date.now() / 1000), body);
     expect(altered.statusCode).toBe(401);

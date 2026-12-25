@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AppError } from '../../common/errors/app-error.js';
 
-const SIGNATURE_PATTERN = /^t=(\d{1,12}),v1=([a-f0-9]{64})$/i;
+const SIGNATURE_PATTERN = /^t=(0|[1-9]\d{0,11}),v1=([a-f0-9]{64})$/i;
 
 export interface VerifyPaymentWebhookSignatureOptions {
   signatureHeader: string | string[] | undefined;

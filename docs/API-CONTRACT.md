@@ -95,7 +95,7 @@ The `lat`/`lng` properties are required; additional telemetry is optional. Enfor
 {
   "id": "evt_123",
   "type": "payment.succeeded",
-  "data": { "order_id": "order_456", "amount": 24900 }
+  "data": { "order_id": "123e4567-e89b-12d3-a456-426614174000", "amount": 24900 }
 }
 ```
 

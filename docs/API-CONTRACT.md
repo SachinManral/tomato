@@ -43,6 +43,12 @@ Production requires a `JWT_SECRET` with at least 43 characters of secret materia
 - Store a hash of normalized request. Same key + same hash returns the original response; same key + different hash returns `409 IDEMPOTENCY_KEY_REUSED`.
 - Unique constraint is required; do not rely on an in-memory cache.
 
+## Order status request and ownership policy
+
+`POST /api/orders/:id/status` accepts `{ "newStatus": "ACCEPTED" }`. Unknown body properties are rejected. The owning restaurant may accept a paid order and mark it READY; an admin performs PICKED_UP and DELIVERED until rider assignments exist; the owning restaurant or an admin may cancel only while payment is PENDING. Repeating the current status is an authorized no-op and does not append another event.
+
+Restaurant ownership is resolved by joining the restaurant profile to its authenticated actor, not by comparing a profile UUID to an actor UUID. Riders are denied order reads and status changes until assignment exists. Customers may read only their own orders and cannot change status.
+
 ## State machine
 
 Main forward path: `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`.

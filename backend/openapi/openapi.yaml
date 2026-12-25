@@ -133,9 +133,22 @@ paths:
           name: id
           required: true
           schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [newStatus]
+              properties:
+                newStatus:
+                  type: string
+                  enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED]
       responses:
         '200': { description: Updated order }
-        '409': { description: Illegal state transition }
+        '403': { description: Actor is not authorized for this transition }
+        '409': { description: Payment, cancellation or state transition conflict }
   /api/riders/{id}/location:
     post:
       summary: Ingest rider location

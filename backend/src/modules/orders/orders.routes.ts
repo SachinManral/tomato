@@ -45,12 +45,15 @@ function requireSameStatusNoopAccess(
   actor: AuthenticatedActor,
   order: OrderRow,
   nextStatus: OrderStatus,
+  assignedRiderId: string | null,
 ): void {
   const restaurantOwner = actor.role === 'restaurant' && order.restaurant_actor_id === actor.id;
+  const assignedRider = actor.role === 'rider' && assignedRiderId === actor.id;
   const allowed =
     actor.role === 'admin' ||
     (actor.role === 'customer' && order.customer_id === actor.id && nextStatus === 'PLACED') ||
-    (restaurantOwner && ['ACCEPTED', 'READY', 'CANCELLED'].includes(nextStatus));
+    (restaurantOwner && ['ACCEPTED', 'READY', 'CANCELLED'].includes(nextStatus)) ||
+    (assignedRider && ['PICKED_UP', 'DELIVERED'].includes(nextStatus));
 
   if (!allowed) {
     throw new AppError('RESOURCE_FORBIDDEN', 'This actor cannot perform the requested no-op', 403);
@@ -61,8 +64,10 @@ function authorizeTransition(
   actor: AuthenticatedActor,
   order: OrderRow,
   nextStatus: OrderStatus,
+  assignedRiderId: string | null,
 ): void {
   const restaurantOwner = actor.role === 'restaurant' && order.restaurant_actor_id === actor.id;
+  const assignedRider = actor.role === 'rider' && assignedRiderId === actor.id;
   const transition = order.status + '->' + nextStatus;
 
   switch (transition) {
@@ -89,10 +94,10 @@ function authorizeTransition(
       return;
     case 'READY->PICKED_UP':
     case 'PICKED_UP->DELIVERED':
-      if (actor.role !== 'admin') {
+      if (actor.role !== 'admin' && !assignedRider) {
         throw new AppError(
           'RESOURCE_FORBIDDEN',
-          'Only an admin may perform this transition until rider assignment exists',
+          'Only the assigned rider or an admin may perform this transition',
           403,
         );
       }
@@ -110,6 +115,16 @@ function authorizeTransition(
           'CANCELLATION_NOT_ALLOWED',
           'An order can only be cancelled while payment is pending',
           409,
+        );
+      }
+      return;
+    case 'ACCEPTED->CANCELLED':
+    case 'READY->CANCELLED':
+      if (actor.role !== 'admin') {
+        throw new AppError(
+          'RESOURCE_FORBIDDEN',
+          'Only an admin can cancel an order after acceptance',
+          403,
         );
       }
       return;
@@ -207,11 +222,25 @@ export async function registerOrdersRoutes(
           throw new AppError('ORDER_NOT_FOUND', 'Order not found', 404);
         }
 
+        const assignmentResult = await client.query<{
+          id: string;
+          rider_actor_id: string;
+        }>(
+          "SELECT id, rider_actor_id FROM order_assignments WHERE order_id = $1 AND status = 'ACTIVE' FOR UPDATE",
+          [order.id],
+        );
+        const activeAssignment = assignmentResult.rows[0] ?? null;
+
         if (body.newStatus === order.status) {
-          requireSameStatusNoopAccess(actor, order, body.newStatus);
+          requireSameStatusNoopAccess(
+            actor,
+            order,
+            body.newStatus,
+            activeAssignment?.rider_actor_id ?? null,
+          );
           return orderResponse(order);
         }
-        authorizeTransition(actor, order, body.newStatus);
+        authorizeTransition(actor, order, body.newStatus, activeAssignment?.rider_actor_id ?? null);
 
         const changed = await client.query<OrderRow>(
           'UPDATE orders SET status = $1, version = version + 1, updated_at = NOW() WHERE id = $2 RETURNING id, status, total_minor, currency, customer_id, restaurant_id, payment_status, created_at, delivery_address, version',
@@ -220,6 +249,65 @@ export async function registerOrdersRoutes(
         const updatedOrder = changed.rows[0];
         if (!updatedOrder) {
           throw new AppError('ORDER_UPDATE_FAILED', 'Order status could not be updated', 500);
+        }
+
+        if (body.newStatus === 'DELIVERED' && activeAssignment) {
+          await client.query('SELECT actor_id FROM riders WHERE actor_id = $1 FOR UPDATE', [
+            activeAssignment.rider_actor_id,
+          ]);
+          const completed = await client.query<{ id: string }>(
+            "UPDATE order_assignments SET status = 'COMPLETED', completed_at = NOW() WHERE id = $1 AND status = 'ACTIVE' RETURNING id",
+            [activeAssignment.id],
+          );
+          if (completed.rows.length > 0) {
+            await client.query(
+              'UPDATE riders SET active_load = active_load - 1, updated_at = NOW() WHERE actor_id = $1 AND active_load >= 1',
+              [activeAssignment.rider_actor_id],
+            );
+          }
+        }
+
+        if (body.newStatus === 'CANCELLED') {
+          const pendingOffers = await client.query<{ id: string; rider_actor_id: string }>(
+            "SELECT id, rider_actor_id FROM rider_offers WHERE order_id = $1 AND status = 'PENDING' FOR UPDATE",
+            [order.id],
+          );
+          for (const offer of pendingOffers.rows) {
+            await client.query('SELECT actor_id FROM riders WHERE actor_id = $1 FOR UPDATE', [
+              offer.rider_actor_id,
+            ]);
+            const cancelledOffer = await client.query<{ id: string }>(
+              "UPDATE rider_offers SET status = 'CANCELLED', responded_at = NOW() WHERE id = $1 AND status = 'PENDING' RETURNING id",
+              [offer.id],
+            );
+            if (cancelledOffer.rows.length > 0) {
+              await client.query(
+                'UPDATE riders SET reserved_load = reserved_load - 1, updated_at = NOW() WHERE actor_id = $1 AND reserved_load >= 1',
+                [offer.rider_actor_id],
+              );
+            }
+          }
+
+          if (activeAssignment) {
+            await client.query('SELECT actor_id FROM riders WHERE actor_id = $1 FOR UPDATE', [
+              activeAssignment.rider_actor_id,
+            ]);
+            const cancelledAssignment = await client.query<{ id: string }>(
+              "UPDATE order_assignments SET status = 'CANCELLED', cancelled_at = NOW() WHERE id = $1 AND status = 'ACTIVE' RETURNING id",
+              [activeAssignment.id],
+            );
+            if (cancelledAssignment.rows.length > 0) {
+              await client.query(
+                'UPDATE riders SET active_load = active_load - 1, updated_at = NOW() WHERE actor_id = $1 AND active_load >= 1',
+                [activeAssignment.rider_actor_id],
+              );
+            }
+          }
+
+          await client.query(
+            "UPDATE dispatch_states SET status = 'CANCELLED', next_retry_at = NULL, updated_at = NOW() WHERE order_id = $1",
+            [order.id],
+          );
         }
 
         await client.query(

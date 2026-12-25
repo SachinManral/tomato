@@ -3,12 +3,22 @@ import type { Pool } from 'pg';
 import { AppError } from '../../common/errors/app-error.js';
 import { requireAuthenticated } from '../auth/authentication.js';
 import type { AuthenticatedActor } from '../auth/auth.types.js';
+import { DispatchRepository } from '../dispatch/dispatch.repository.js';
 import { RidersRepository } from './riders.repository.js';
-import { riderLocationSchema, riderParamsSchema } from './riders.schemas.js';
+import {
+  riderLocationSchema,
+  riderOfferAcceptSchema,
+  riderParamsSchema,
+} from './riders.schemas.js';
 import type { RiderLocationInput } from './riders.types.js';
 
 interface RiderParams {
   id: string;
+}
+
+interface RiderOfferAcceptParams {
+  id: string;
+  offerId: string;
 }
 
 interface UpdateRiderLocationRequest {
@@ -33,11 +43,12 @@ function authorizeRider(actor: AuthenticatedActor, riderActorId: string): void {
 export async function registerRiderRoutes(
   app: FastifyInstance,
   options: {
-    pool: Pick<Pool, 'query'>;
+    pool: Pick<Pool, 'query' | 'connect'>;
     offlineAfterSeconds: number;
   },
 ): Promise<void> {
   const repository = new RidersRepository(options.pool);
+  const dispatchRepository = new DispatchRepository(options.pool);
   const authenticated = requireAuthenticated(options.pool);
 
   app.post<UpdateRiderLocationRequest>('/api/riders/:id/location', {
@@ -116,6 +127,54 @@ export async function registerRiderRoutes(
       authorizeRider(actor, request.params.id);
       const offers = await repository.listPendingOffers(request.params.id);
       return reply.send({ offers });
+    },
+  });
+
+  app.post<{ Params: RiderOfferAcceptParams }>('/api/riders/:id/offers/:offerId/accept', {
+    config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    preHandler: [authenticated],
+    schema: {
+      ...riderOfferAcceptSchema,
+      response: {
+        200: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['assignment_id', 'order_id', 'rider_id', 'offer_id', 'assigned_at'],
+          properties: {
+            assignment_id: { type: 'string', format: 'uuid' },
+            order_id: { type: 'string', format: 'uuid' },
+            rider_id: { type: 'string', format: 'uuid' },
+            offer_id: { type: 'string', format: 'uuid' },
+            assigned_at: { type: 'string', format: 'date-time' },
+          },
+        },
+      },
+    },
+    handler: async (request, reply) => {
+      const actor = request.actor;
+      if (!actor) {
+        throw new AppError('AUTHENTICATION_REQUIRED', 'Authentication required', 401);
+      }
+
+      if (actor.role !== 'rider') {
+        throw new AppError('FORBIDDEN_ROLE', 'Only riders can accept delivery offers', 403);
+      }
+      if (actor.id !== request.params.id) {
+        throw new AppError('RESOURCE_FORBIDDEN', 'A rider can only accept their own offers', 403);
+      }
+
+      const assignment = await dispatchRepository.acceptOffer(
+        request.params.id,
+        request.params.offerId,
+      );
+
+      return reply.code(200).send({
+        assignment_id: assignment.assignmentId,
+        order_id: assignment.orderId,
+        rider_id: assignment.riderId,
+        offer_id: assignment.offerId,
+        assigned_at: assignment.assignedAt.toISOString(),
+      });
     },
   });
 }

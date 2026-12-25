@@ -22,3 +22,15 @@ export const riderLocationSchema = {
     },
   },
 } as const;
+
+export const riderOfferAcceptSchema = {
+  params: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id', 'offerId'],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      offerId: { type: 'string', format: 'uuid' },
+    },
+  },
+} as const;

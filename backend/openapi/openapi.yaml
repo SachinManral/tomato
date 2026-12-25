@@ -211,14 +211,29 @@ paths:
         - in: path
           name: id
           required: true
-          schema: { type: string }
+          schema: { type: string, format: uuid }
         - in: path
           name: offerId
           required: true
-          schema: { type: string }
+          schema: { type: string, format: 'uuid' }
       responses:
-        '200': { description: Offer accepted }
-        '409': { description: Offer expired or no longer available }
+        '200':
+          description: Offer accepted and order assigned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignment_id, order_id, rider_id, offer_id, assigned_at]
+                properties:
+                  assignment_id: { type: string, format: uuid }
+                  order_id: { type: string, format: uuid }
+                  rider_id: { type: string, format: uuid }
+                  offer_id: { type: string, format: uuid }
+                  assigned_at: { type: string, format: date-time }
+        '401': { description: Authentication required or invalid token }
+        '403': { description: Only the matching rider can accept this offer }
+        '404': { description: Offer or order not found }
+        '409': { description: Offer expired, already accepted, or order no longer ready }
   /api/orders/{id}:
     get:
       summary: Read order state

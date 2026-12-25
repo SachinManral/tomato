@@ -142,7 +142,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       pool: options.postgresPool as Pick<Pool, 'query' | 'connect'>,
     });
     await registerRiderRoutes(app, {
-      pool: options.postgresPool as Pick<Pool, 'query'>,
+      pool: options.postgresPool as Pick<Pool, 'query' | 'connect'>,
       offlineAfterSeconds: env.RIDER_OFFLINE_AFTER_SECONDS,
     });
 

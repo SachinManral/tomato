@@ -24,17 +24,17 @@ describe('Phase 1B.1 core domain schema integration', () => {
     }
   });
 
-  it('applies 001 and 002 in a custom schema and is idempotent on re-run', async () => {
+  it('applies all repository migrations in a custom schema and is idempotent on re-run', async () => {
     const first = await runMigrations({ pool, schema: testSchema });
-    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003']);
+    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005']);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyAppliedCount).toBe(3);
+    expect(second.alreadyAppliedCount).toBe(5);
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
-    expect(verified.applied).toHaveLength(3);
-    expect(verified.applied.map((m) => m.version)).toEqual(['001', '002', '003']);
+    expect(verified.applied).toHaveLength(5);
+    expect(verified.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005']);
 
     const tablesResult = await pool.query<{ tablename: string }>(
       `SELECT tablename FROM pg_tables WHERE schemaname = $1 ORDER BY tablename`,
@@ -42,7 +42,12 @@ describe('Phase 1B.1 core domain schema integration', () => {
     );
     expect(tablesResult.rows.map((r) => r.tablename)).toEqual([
       'actors',
+      'idempotency_keys',
       'menu_items',
+      'order_events',
+      'order_items',
+      'orders',
+      'outbox',
       'restaurants',
       'riders',
       'schema_migrations',

@@ -75,11 +75,7 @@ describe('Phase 3 orders integration', () => {
     },
   });
 
-  async function createOrder(
-    key = randomUUID(),
-    body = payload(),
-    auth = customerToken,
-  ) {
+  async function createOrder(key: string = randomUUID(), body = payload(), auth = customerToken) {
     return app.inject({
       method: 'POST',
       url: '/api/orders',
@@ -139,14 +135,12 @@ describe('Phase 3 orders integration', () => {
       'DELETE FROM orders WHERE customer_id = ANY($1::uuid[]) OR restaurant_id = ANY($2::uuid[])',
       [actorIds, [restaurantId, otherRestaurantId]],
     );
-    await pool.query(
-      'DELETE FROM menu_items WHERE id = ANY($1::uuid[])',
-      [[menuItemId, otherMenuItemId]],
-    );
-    await pool.query(
-      'DELETE FROM restaurants WHERE id = ANY($1::uuid[])',
-      [[restaurantId, otherRestaurantId]],
-    );
+    await pool.query('DELETE FROM menu_items WHERE id = ANY($1::uuid[])', [
+      [menuItemId, otherMenuItemId],
+    ]);
+    await pool.query('DELETE FROM restaurants WHERE id = ANY($1::uuid[])', [
+      [restaurantId, otherRestaurantId],
+    ]);
     await pool.query('DELETE FROM actors WHERE id = ANY($1::uuid[])', [actorIds]);
   });
 
@@ -195,37 +189,30 @@ describe('Phase 3 orders integration', () => {
     expect(outbox.rowCount).toBe(1);
   });
 
-  it(
-    'replays the original response and rejects a key reused with a different normalized request',
-    async () => {
-      const key = 'phase3-idempotency-0001';
-      const first = await createOrder(key);
-      const replay = await createOrder(key);
-      expect(first.statusCode).toBe(201);
-      expect(replay.statusCode).toBe(201);
-      expect(replay.json()).toEqual(first.json());
+  it('replays the original response and rejects a key reused with a different normalized request', async () => {
+    const key = 'phase3-idempotency-0001';
+    const first = await createOrder(key);
+    const replay = await createOrder(key);
+    expect(first.statusCode).toBe(201);
+    expect(replay.statusCode).toBe(201);
+    expect(replay.json()).toEqual(first.json());
 
-      const different = payload();
-      different.items[0]!.quantity = 2;
-      const conflict = await createOrder(key, different);
-      expect(conflict.statusCode).toBe(409);
-      expect(conflict.json().error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    const different = payload();
+    different.items[0]!.quantity = 2;
+    const conflict = await createOrder(key, different);
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.json().error.code).toBe('IDEMPOTENCY_KEY_REUSED');
 
-      const count = await pool.query<{ count: string }>(
-        'SELECT COUNT(*)::text AS count FROM orders WHERE customer_id = $1',
-        [customerId],
-      );
-      expect(count.rows[0]!.count).toBe('1');
-    },
-  );
+    const count = await pool.query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM orders WHERE customer_id = $1',
+      [customerId],
+    );
+    expect(count.rows[0]!.count).toBe('1');
+  });
 
   it('creates exactly one order for concurrent identical idempotency requests', async () => {
     const key = 'phase3-concurrent-0001';
-    const responses = await Promise.all([
-      createOrder(key),
-      createOrder(key),
-      createOrder(key),
-    ]);
+    const responses = await Promise.all([createOrder(key), createOrder(key), createOrder(key)]);
     expect(responses.every((response) => response.statusCode === 201)).toBe(true);
     expect(new Set(responses.map((response) => response.json().id)).size).toBe(1);
     const count = await pool.query<{ count: string }>(

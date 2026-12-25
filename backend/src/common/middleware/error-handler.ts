@@ -43,6 +43,9 @@ function mapFastifyClientErrorCode(
       if (statusCode === 413) {
         return { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload too large' };
       }
+      if (statusCode === 429) {
+        return { code: 'RATE_LIMITED', message: error.message || 'Rate limit exceeded' };
+      }
       return { code: 'REQUEST_ERROR', message: error.message || 'Invalid request' };
   }
 }

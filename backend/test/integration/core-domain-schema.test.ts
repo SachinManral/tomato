@@ -77,7 +77,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
 
     // Invalid actor_type rejected
     await expect(
-      pool.query(`INSERT INTO "${testSchema}".actors (actor_type) VALUES ('dispatcher')`),
+      pool.query(`INSERT INTO "${testSchema}".actors (actor_type) VALUES ('promoter')`),
     ).rejects.toThrow();
 
     // Wrong actor/profile type combinations rejected

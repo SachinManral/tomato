@@ -14,6 +14,7 @@ import { checkRedisReadiness } from './plugins/redis.js';
 import { registerEvalActorRoutes } from './modules/eval/eval.routes.js';
 import { registerOrdersRoutes } from './modules/orders/orders.routes.js';
 import { registerPaymentRoutes } from './modules/payments/payments.routes.js';
+import { registerRiderRoutes } from './modules/riders/riders.routes.js';
 
 export interface BuildAppOptions {
   env: Env;
@@ -116,6 +117,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (options.postgresPool?.connect) {
     await registerOrdersRoutes(app, {
       pool: options.postgresPool as Pick<Pool, 'query' | 'connect'>,
+    });
+    await registerRiderRoutes(app, {
+      pool: options.postgresPool as Pick<Pool, 'query'>,
+      offlineAfterSeconds: env.RIDER_OFFLINE_AFTER_SECONDS,
     });
 
     await app.register(async function paymentWebhookPlugin(paymentApp) {

@@ -187,6 +187,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ### Phase 4 — payment webhook and payment gate (M6)
 
+**Status:** Implementation in progress on `feat/phase-4-payment-webhook`; CI verification pending.  
 **Planning estimate:** 1–2 days  
 **Priority:** P0
 
@@ -436,4 +437,5 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 1A & 1A.1 (PostgreSQL/PostGIS migration infrastructure):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1B.1 (Core actors, restaurants, riders and catalog schema):** Verified by GitHub Actions run #25, including real PostgreSQL/PostGIS and Redis integration tests.
 - **Phase 3 (Order lifecycle and idempotent creation M2): VERIFIED on `main`.** GitHub Actions [run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813) passed 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests (including order creation/idempotency/authorization/payment-gate/transition-race cases), formatting, lint, typecheck, backend build, frontend typecheck/build, migration apply and idempotent re-run for migrations 001–005, and checksum verification with no mismatches.
-- **Later domain APIs and workflows:** Orders, payments, live location ingestion, dispatch, SSE and AI support are not implemented yet.
+- **Phase 4 (Payment webhook and payment gate M6):** In progress on `feat/phase-4-payment-webhook`; pending PostgreSQL integration and GitHub Actions verification.
+- **Later domain APIs and workflows:** Live location ingestion, dispatch, SSE and AI support are not implemented yet.

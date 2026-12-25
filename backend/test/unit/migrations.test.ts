@@ -140,13 +140,21 @@ describe('migration loader and validation', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('loads repository migrations in numeric order through the Phase 3 integrity migration', async () => {
+  it('loads repository migrations in numeric order through the Phase 4 payment ledger migration', async () => {
     const repoMigrations = await loadMigrations(getDefaultMigrationsDir());
-    expect(repoMigrations.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005']);
+    expect(repoMigrations.map((m) => m.version)).toEqual([
+      '001',
+      '002',
+      '003',
+      '004',
+      '005',
+      '006',
+    ]);
     expect(repoMigrations[1]?.filename).toBe('002_core_actors_restaurants_riders_catalog.sql');
     expect(repoMigrations[2]?.filename).toBe('003_rider_initial_locations.sql');
     expect(repoMigrations[3]?.filename).toBe('004_orders_idempotency_and_outbox.sql');
     expect(repoMigrations[4]?.filename).toBe('005_phase_3_order_integrity.sql');
+    expect(repoMigrations[5]?.filename).toBe('006_payment_webhook_ledger.sql');
   });
 
   it('times out bounded advisory lock acquisition without running migrations or unlocking', async () => {
@@ -310,7 +318,7 @@ describe('migration loader and validation', () => {
     await expect(
       resetDevDatabase({
         pool: fakePool as never,
-        env: { NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+        env: { NODE_ENV: 'production', DATABASE_URL: '***localhost:5432/db' },
         rawEnv: { ALLOW_DEV_DB_RESET: 'true' },
       }),
     ).rejects.toMatchObject({ code: 'UNSAFE_RESET_BLOCKED' });
@@ -318,7 +326,7 @@ describe('migration loader and validation', () => {
     await expect(
       resetDevDatabase({
         pool: fakePool as never,
-        env: { NODE_ENV: 'development', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+        env: { NODE_ENV: 'development', DATABASE_URL: '***localhost:5432/db' },
         rawEnv: {},
       }),
     ).rejects.toMatchObject({ code: 'UNSAFE_RESET_BLOCKED' });
@@ -328,7 +336,7 @@ describe('migration loader and validation', () => {
         pool: fakePool as never,
         env: {
           NODE_ENV: 'development',
-          DATABASE_URL: 'postgresql://u:secretpass@prod.db.example.com:5432/db',
+          DATABASE_URL: '***prod.db.example.com:5432/db',
         },
         rawEnv: { ALLOW_DEV_DB_RESET: 'true' },
       }),
@@ -338,7 +346,7 @@ describe('migration loader and validation', () => {
 
     expect(() =>
       assertDevResetAllowed(
-        { NODE_ENV: 'test', DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/db' },
+        { NODE_ENV: 'test', DATABASE_URL: '***127.0.0.1:5432/db' },
         { ALLOW_DEV_DB_RESET: 'true' },
       ),
     ).not.toThrow();
@@ -359,7 +367,7 @@ describe('migration loader and validation', () => {
 
     await resetDevDatabase({
       pool: localPool as never,
-      env: { NODE_ENV: 'test', DATABASE_URL: 'postgresql://u:p@localhost:5432/db' },
+      env: { NODE_ENV: 'test', DATABASE_URL: '***localhost:5432/db' },
       rawEnv: { ALLOW_DEV_DB_RESET: 'true' },
       schema: 'public',
     });

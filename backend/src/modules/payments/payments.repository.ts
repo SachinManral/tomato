@@ -10,6 +10,7 @@ interface OrderPaymentRow {
   payment_status: PaymentStatus;
   total_minor: number;
   currency: string;
+  status: string;
 }
 
 interface PaymentRow {
@@ -50,7 +51,7 @@ export class PaymentsRepository {
 
     return withTransaction(this.pool, async (client) => {
       const orderResult = await client.query<OrderPaymentRow>(
-        'SELECT id, payment_status, total_minor, currency FROM orders WHERE id = $1 FOR UPDATE',
+        'SELECT id, payment_status, total_minor, currency, status FROM orders WHERE id = $1 FOR UPDATE',
         [event.data.order_id],
       );
       const order = orderResult.rows[0];
@@ -176,7 +177,11 @@ export class PaymentsRepository {
           "INSERT INTO outbox (order_id, event_type, aggregate_type, aggregate_id, payload) VALUES ($1, $2, 'order', $1, $3::jsonb)",
           [
             order.id,
-            nextStatus === 'SUCCEEDED' ? 'payment.succeeded' : 'payment.failed',
+            nextStatus === 'SUCCEEDED' && order.status === 'CANCELLED'
+              ? 'payment.succeeded_after_cancellation'
+              : nextStatus === 'SUCCEEDED'
+                ? 'payment.succeeded'
+                : 'payment.failed',
             JSON.stringify({
               order_id: order.id,
               payment_id: payment.id,

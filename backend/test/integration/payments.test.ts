@@ -331,6 +331,41 @@ describe('Phase 4 payment webhook integration', () => {
     expect(outbox.rowCount).toBe(1);
   });
 
+  it('records a late success after cancellation without reopening the order', async () => {
+    const cancelled = await app.inject({
+      method: 'POST',
+      url: '/api/orders/' + orderId + '/status',
+      headers: { authorization: 'Bearer ' + restaurantToken },
+      payload: { newStatus: 'CANCELLED' },
+    });
+    expect(cancelled.statusCode).toBe(200);
+    expect(cancelled.json().status).toBe('CANCELLED');
+
+    const success = await postWebhook(
+      eventBody('evt_phase4_success_after_cancel', 'payment.succeeded'),
+    );
+    expect(success.statusCode).toBe(200);
+    expect(success.json().payment_status).toBe('SUCCEEDED');
+
+    const order = await pool.query<{ status: string; payment_status: string }>(
+      'SELECT status, payment_status FROM orders WHERE id = $1',
+      [orderId],
+    );
+    expect(order.rows[0]).toEqual({ status: 'CANCELLED', payment_status: 'SUCCEEDED' });
+
+    const reconciliation = await pool.query<{ event_type: string }>(
+      'SELECT event_type FROM outbox WHERE order_id = $1',
+      [orderId],
+    );
+    expect(reconciliation.rows.map((row) => row.event_type)).toContain(
+      'payment.succeeded_after_cancellation',
+    );
+
+    const attemptToAccept = await acceptOrder();
+    expect(attemptToAccept.statusCode).toBe(409);
+    expect(attemptToAccept.json().error.code).toBe('INVALID_ORDER_TRANSITION');
+  });
+
   it('rejects reuse of an event ID with different event data', async () => {
     const first = await postWebhook(eventBody('evt_phase4_collision_1', 'payment.succeeded'));
     const collision = await postWebhook(eventBody('evt_phase4_collision_1', 'payment.failed'));

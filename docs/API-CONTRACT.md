@@ -99,7 +99,7 @@ The `lat`/`lng` properties are required; additional telemetry is optional. Enfor
 }
 ```
 
-Validate event ID, type, order ID, amount and optional currency. Verify signature before parsing/trusting event data. Apply timestamp tolerance and constant-time HMAC comparison. Deduplicate `id` with a database unique constraint. The same event ID and same normalized data return a duplicate acknowledgement; reusing an event ID with different data returns `409 WEBHOOK_EVENT_ID_REUSED`. Each unique event is retained in the payment ledger and processed in the same transaction as payment status, order payment status and outbox changes. Success may supersede an earlier failure; a late failure never downgrades a successful payment. Refunded-event handling is outside this phase.
+Validate event ID, type, order ID, amount and optional currency. Verify signature before parsing/trusting event data. Apply timestamp tolerance and constant-time HMAC comparison. Deduplicate `id` with a database unique constraint. The same event ID and same normalized data return a duplicate acknowledgement; reusing an event ID with different data returns `409 WEBHOOK_EVENT_ID_REUSED`. Each unique event is retained in the payment ledger and processed in the same transaction as payment status, order payment status and outbox changes. Success may supersede an earlier failure; a late failure never downgrades a successful payment. If success arrives after cancellation, the payment ledger records the successful charge, the order remains CANCELLED, and the outbox emits `payment.succeeded_after_cancellation` for downstream refund/reconciliation work. Refunded-event handling is outside this phase.
 
 ## Evaluation actors
 

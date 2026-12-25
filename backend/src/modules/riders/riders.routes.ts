@@ -7,13 +7,34 @@ import { RidersRepository } from './riders.repository.js';
 import { riderLocationSchema, riderParamsSchema } from './riders.schemas.js';
 import type { RiderLocationInput } from './riders.types.js';
 
+interface RiderParams {
+  id: string;
+}
+
+interface UpdateRiderLocationRequest {
+  Params: RiderParams;
+  Body: RiderLocationInput;
+}
+
 function authorizeRider(actor: AuthenticatedActor, riderActorId: string): void {
-  if (actor.role === 'admin') return;
-  if (actor.role !== 'rider') {
-    throw new AppError('FORBIDDEN_ROLE', 'Only riders or admins can access rider resources', 403);
+  if (actor.role === 'admin') {
+    return;
   }
+
+  if (actor.role !== 'rider') {
+    throw new AppError(
+      'FORBIDDEN_ROLE',
+      'Only riders or admins can access rider resources',
+      403,
+    );
+  }
+
   if (actor.id !== riderActorId) {
-    throw new AppError('RESOURCE_FORBIDDEN', 'A rider can only access their own resources', 403);
+    throw new AppError(
+      'RESOURCE_FORBIDDEN',
+      'A rider can only access their own resources',
+      403,
+    );
   }
 }
 
@@ -27,7 +48,7 @@ export async function registerRiderRoutes(
   const repository = new RidersRepository(options.pool);
   const authenticated = requireAuthenticated(options.pool);
 
-  app.post<{ Params: { id: string }; Body: RiderLocationInput }>(
+  app.post<UpdateRiderLocationRequest>(
     '/api/riders/:id/location',
     {
       bodyLimit: 1024,
@@ -53,12 +74,14 @@ export async function registerRiderRoutes(
         if (!actor) {
           throw new AppError('AUTHENTICATION_REQUIRED', 'Authentication required', 401);
         }
+
         authorizeRider(actor, request.params.id);
         const result = await repository.updateLocation(
           request.params.id,
           request.body,
           options.offlineAfterSeconds,
         );
+
         return reply.code(202).send({
           accepted: true,
           location_recorded_at: result.locationRecordedAt.toISOString(),
@@ -68,7 +91,7 @@ export async function registerRiderRoutes(
     },
   );
 
-  app.get<{ Params: { id: string } }>(
+  app.get<{ Params: RiderParams }>(
     '/api/riders/:id/offers',
     {
       config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
@@ -102,6 +125,7 @@ export async function registerRiderRoutes(
         if (!actor) {
           throw new AppError('AUTHENTICATION_REQUIRED', 'Authentication required', 401);
         }
+
         authorizeRider(actor, request.params.id);
         const offers = await repository.listPendingOffers(request.params.id);
         return reply.send({ offers });

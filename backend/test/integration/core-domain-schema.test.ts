@@ -24,9 +24,19 @@ describe('Phase 1B.1 core domain schema integration', () => {
     }
   });
 
-  it('applies all repository migrations in a custom schema and is idempotent on re-run', async () => {
+  it(
+    'applies all repository migrations in a custom schema and is idempotent on re-run',
+    async () => {
     const first = await runMigrations({ pool, schema: testSchema });
-    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003', '004', '005', '006', '007']);
+    expect(first.applied.map((m) => m.version)).toEqual([
+      '001',
+      '002',
+      '003',
+      '004',
+      '005',
+      '006',
+      '007',
+    ]);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
@@ -79,7 +89,9 @@ describe('Phase 1B.1 core domain schema integration', () => {
     expect(indexNames.has('idx_menu_items_restaurant_available')).toBe(true);
   });
 
-  it('enforces actor types, profile matching, rider capacity invariants, and catalog constraints', async () => {
+  it(
+    'enforces actor types, profile matching, rider capacity invariants, and catalog constraints',
+    async () => {
     const customerRes = await pool.query<{ id: string }>(
       `INSERT INTO "${testSchema}".actors (actor_type) VALUES ('customer') RETURNING id`,
     );

@@ -164,7 +164,9 @@ describe('Phase 5 rider location and presence integration', () => {
     });
   });
 
-  it('rejects stale, out-of-order and excessively future GPS samples without refreshing presence', async () => {
+  it(
+    'rejects stale, out-of-order and excessively future GPS samples without refreshing presence',
+    async () => {
     const firstTimestamp = new Date(Date.now() - 5000).toISOString();
     const first = await updateLocation(riderId, riderToken, {
       lat: 28.471,
@@ -207,7 +209,10 @@ describe('Phase 5 rider location and presence integration', () => {
   });
 
   it('validates coordinates and rejects unknown payload properties', async () => {
-    const invalidLatitude = await updateLocation(riderId, riderToken, { lat: 91, lng: 77.5 });
+    const invalidLatitude = await updateLocation(riderId, riderToken, {
+      lat: 91,
+      lng: 77.5,
+    });
     expect(invalidLatitude.statusCode).toBe(400);
     expect(invalidLatitude.json().error.code).toBe('VALIDATION_ERROR');
 
@@ -257,7 +262,9 @@ describe('Phase 5 rider location and presence integration', () => {
     expect(response.json().error.code).toBe('RIDER_INACTIVE');
   });
 
-  it('returns only unexpired pending offers in the exact evaluator response shape', async () => {
+  it(
+    'returns only unexpired pending offers in the exact evaluator response shape',
+    async () => {
     const activeOrderId = await createOrder();
     const expiredOrderId = await createOrder();
     const acceptedOrderId = await createOrder();
@@ -301,7 +308,9 @@ describe('Phase 5 rider location and presence integration', () => {
     expect(forbidden.statusCode).toBe(403);
   });
 
-  it('finds nearby eligible riders with PostGIS and excludes stale, unavailable and full riders', async () => {
+  it(
+    'finds nearby eligible riders with PostGIS and excludes stale, unavailable and full riders',
+    async () => {
     const repository = new RidersRepository(pool);
     await updateLocation(riderId, riderToken, {
       lat: 28.47,

@@ -31,7 +31,11 @@ export class RidersRepository {
     if (input.recorded_at !== undefined) {
       const parsed = Date.parse(input.recorded_at);
       if (!Number.isFinite(parsed)) {
-        throw new AppError('VALIDATION_ERROR', 'recorded_at must be a valid ISO 8601 timestamp', 400);
+        throw new AppError(
+          'VALIDATION_ERROR',
+          'recorded_at must be a valid ISO 8601 timestamp',
+          400,
+        );
       }
       if (parsed > nowMs + 30_000) {
         throw new AppError(

@@ -158,7 +158,11 @@ export class OrdersRepository {
           );
         }
         if (!item.is_available) {
-          throw new AppError('MENU_ITEM_UNAVAILABLE', 'One or more menu items are unavailable', 409);
+          throw new AppError(
+            'MENU_ITEM_UNAVAILABLE',
+            'One or more menu items are unavailable',
+            409,
+          );
         }
       }
 

@@ -177,9 +177,10 @@ describe('Phase 3 orders integration', () => {
       name_snapshot: string;
       unit_price_minor: number;
       line_total_minor: number;
-    }>('SELECT name_snapshot, unit_price_minor, line_total_minor FROM order_items WHERE order_id = $1', [
-      order.id,
-    ]);
+    }>(
+      'SELECT name_snapshot, unit_price_minor, line_total_minor FROM order_items WHERE order_id = $1',
+      [order.id],
+    );
     expect(items.rows).toEqual([
       {
         name_snapshot: 'Test Meal',
@@ -194,7 +195,9 @@ describe('Phase 3 orders integration', () => {
     expect(outbox.rowCount).toBe(1);
   });
 
-  it('replays the original response and rejects a key reused with a different normalized request', async () => {
+  it(
+    'replays the original response and rejects a key reused with a different normalized request',
+    async () => {
     const key = 'phase3-idempotency-0001';
     const first = await createOrder(key);
     const replay = await createOrder(key);
@@ -212,8 +215,9 @@ describe('Phase 3 orders integration', () => {
       'SELECT COUNT(*)::text AS count FROM orders WHERE customer_id = $1',
       [customerId],
     );
-    expect(count.rows[0]!.count).toBe('1');
-  });
+      expect(count.rows[0]!.count).toBe('1');
+    },
+  );
 
   it('creates exactly one order for concurrent identical idempotency requests', async () => {
     const key = 'phase3-concurrent-0001';

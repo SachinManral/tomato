@@ -59,27 +59,32 @@ Payment is a gate: order must not become ACCEPTED until payment succeeds. Recomm
 
 ## Rider offers
 
-`GET /api/riders/:id/offers` response:
+`GET /api/riders/:id/offers` is available to the matching authenticated rider or an admin. It returns only pending offers whose durable `expires_at` is still in the future:
 
 ```json
 {
   "offers": [
-    { "offer_id": "offer_123", "order_id": "order_456" }
+    { "offer_id": "123e4567-e89b-12d3-a456-426614174000", "order_id": "123e4567-e89b-12d3-a456-426614174001" }
   ]
 }
 ```
 
-Offer expiry is 30 seconds from `created_at` (server clock). An expired or superseded offer cannot be accepted, even if its timeout queue job has not run yet. Return `409 OFFER_EXPIRED` or a similarly stable documented code.
+The response contains exactly the `offers` array and the `offer_id`/`order_id` fields. Offer creation, acceptance and expiry progression are implemented in Phase 6.
 
 ## Rider location
 
-Suggested request body:
+`POST /api/riders/:id/location` accepts:
 
 ```json
 { "lat": 28.47, "lng": 77.50, "heading": 90, "speed_mps": 5.2, "recorded_at": "2026-12-25T12:00:00.000Z" }
 ```
 
-The `lat`/`lng` properties are required; additional telemetry is optional. Enforce coordinate bounds and server-side staleness rules. Riders without a ping for 60 seconds are ineligible/offline.
+The authenticated rider may update only their own profile; admins may update a rider profile explicitly. `lat` and `lng` are required and bounded to latitude [-90, 90] and longitude [-180, 180]. `heading` is optional in [0, 360), `speed_mps` is optional in [0, 100], and `recorded_at` is an optional RFC 3339 timestamp.
+
+The request body is limited to 1 KiB. When `recorded_at` is omitted, the server uses its current time. Samples older than the configured rider freshness window (60 seconds by default) or more than 30 seconds in the future are rejected. A timestamp that is not newer than the last stored sample is rejected with `409 OUT_OF_ORDER_LOCATION`; rejected samples do not update `last_seen_at`. The server sets `last_seen_at` at receipt time, so client clocks cannot extend presence. Successful ingestion returns `202` with `accepted`, `location_recorded_at` and `last_seen_at`.
+
+Dispatch eligibility must always check `last_seen_at` against server time. Riders without a ping for 60 seconds are offline.
+
 
 ## Payment webhook
 

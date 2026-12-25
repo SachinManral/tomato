@@ -1,8 +1,8 @@
 # Tomato Live
 
-A backend-first food-order dispatch and live-tracking platform in active development. The repository is split into independently installable `backend/` and `frontend/` applications. PostgreSQL/PostGIS migration infrastructure and the first core domain schema are implemented; the order, payment, location, dispatch, tracking and support workflows remain under development.
+A backend-first food-order dispatch and live-tracking platform in active development. The repository is split into independently installable `backend/` and `frontend/` applications. The backend foundation, authentication, order lifecycle and signed payment webhook are implemented and CI-verified. Rider location/presence is the current implementation phase; asynchronous dispatch, live tracking and support remain under development.
 
-> **Current status:** the repository has a verified engineering foundation, core database schema, and Phase 3 order lifecycle with idempotent creation. It is not yet a working end-to-end dispatch system; payments, rider location ingestion, dispatch, live tracking and support remain future work.
+> **Current status:** Phases 0–4 are verified on `main`; Phase 5 rider location and presence is implemented and CI-verified on `feat/phase-5-rider-location-presence` (run [#51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471)). The Phase 5 branch is in PR #17 and has not yet been merged. Tomato Live is not yet an end-to-end dispatch system.
 
 ## Product goals
 
@@ -46,7 +46,7 @@ tomato-live/
 |---|---|---|
 | Backend | Node.js 22, TypeScript, Fastify 5 | API foundation and modular backend |
 | Persistence | PostgreSQL 16 + PostGIS 3.4 | Durable state and spatial data foundation |
-| Queue/cache | Redis 7 + BullMQ 5 | Queue and ephemeral-state infrastructure; dispatch worker is not implemented yet |
+| Queue/cache | Redis 7 + BullMQ 6 | Queue and ephemeral-state infrastructure; dispatch worker is not implemented yet |
 | Realtime | Server-Sent Events (SSE) | Selected tracking transport; endpoint is not implemented yet |
 | API docs | OpenAPI 3.1 + Swagger UI | Starter contract at `backend/openapi/openapi.yaml`; implementation is still pending |
 | Frontend | Next.js 15, React 19, TypeScript | Operations dashboard scaffold |
@@ -163,21 +163,21 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 
 | Area | Status |
 |---|---|
-| Monorepo structure, project guidance and CI | Implemented |
-| Backend Phase 0 / 0.1 foundation and stabilization | Implemented; CI run #19 passed |
-| PostgreSQL/PostGIS migration runner (Phase 1A / 1A.1) | Implemented; CI run #19 passed |
-| Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Verified by GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046), including 10 PostgreSQL/PostGIS and Redis integration tests |
-| Authentication and evaluator actor endpoint | Phase 2 implementation on `feat/phase-2-auth-eval-actors`; verified by GitHub Actions run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
-| Orders, order items and idempotency | **Verified** by [GitHub Actions run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813): 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests, migrations 001–005, and backend/frontend checks passed |
-| Payment webhook and payment gate | Phase 4 implementation in progress on `feat/phase-4-payment-webhook`; pending signed-webhook integration tests and CI verification |
-| Payment webhook processing | Signature utility exists; webhook route, persistence and replay handling not implemented |
-| Rider location ingestion and presence | Not implemented |
-| Offers, assignments and asynchronous dispatch | Not implemented |
+| Monorepo structure, engineering guidance and CI | Verified |
+| Backend foundation and stabilization (Phases 0 / 0.1) | Verified |
+| PostgreSQL/PostGIS migration infrastructure and core schema (Phase 1) | Verified |
+| JWT authentication, roles and evaluator actors (Phase 2) | Verified; CI run [#31](https://github.com/SachinManral/tomato/actions/runs/51792649599) |
+| Order lifecycle, trusted pricing and idempotency (Phase 3) | Verified on `main`; covered by current full CI |
+| Signed payment webhook, replay ledger and payment gate (Phase 4) | Verified on `main`; covered by current full CI |
+| Rider location ingestion and presence (Phase 5) | CI-verified on `feat/phase-5-rider-location-presence`; PR [#17](https://github.com/SachinManral/tomato/pull/17) is open and unmerged |
+| PostGIS eligible-rider candidate query | Implemented on Phase 5 branch; performance benchmark pending |
+| Pending rider-offer storage and read API | Implemented on Phase 5 branch; dispatch offer creation/acceptance belongs to Phase 6 |
+| Capacity reservation, offer expiry progression and async dispatch | Not implemented; Phase 6 |
 | SSE tracking and ETA | Not implemented |
-| AI support endpoint and tools | Support tool scaffold exists; end-to-end integration not implemented |
-| Frontend dashboard | Static operational UI scaffold; not connected to live APIs |
-| Dispatch load simulator | Placeholder only; planned after API/evaluator actor support |
-| OpenAPI | Auth claims and evaluator actor contract documented; remaining business routes are still planned |
+| AI support endpoint and tools | Interface scaffold only; end-to-end support not implemented |
+| Frontend dashboard | Static operations UI scaffold; not connected to live APIs |
+| Dispatch load simulator | Placeholder; implement after dispatch API is available |
+| OpenAPI | Order, payment, auth/evaluator and rider location/offers contracts documented; tracking/support remain planned |
 
 ## Reference direction
 

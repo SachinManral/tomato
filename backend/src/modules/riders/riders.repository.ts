@@ -1,9 +1,21 @@
 import type { Pool } from 'pg';
 import { AppError } from '../../common/errors/app-error.js';
-import type { RiderLocationInput, RiderLocationResult, RiderOfferSummary } from './riders.types.js';
+import type {
+  NearbyRiderCandidate,
+  RiderLocationInput,
+  RiderLocationResult,
+  RiderOfferSummary,
+} from './riders.types.js';
 
 interface RiderProfileRow {
   is_active: boolean;
+}
+
+interface NearbyRiderRow {
+  rider_actor_id: string;
+  distance_meters: number | string;
+  available_capacity: number;
+  last_seen_at: Date;
 }
 
 export class RidersRepository {
@@ -88,6 +100,54 @@ export class RidersRepository {
       'A newer location sample has already been stored',
       409,
     );
+  }
+
+  async findEligibleRiders(input: {
+    lat: number;
+    lng: number;
+    radiusMeters: number;
+    offlineAfterSeconds: number;
+    limit?: number;
+  }): Promise<NearbyRiderCandidate[]> {
+    const result = await this.pool.query<NearbyRiderRow>(
+      `SELECT rider.actor_id AS rider_actor_id,
+              ST_Distance(
+                rider.location,
+                ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography
+              ) AS distance_meters,
+              (rider.capacity - rider.active_load - rider.reserved_load) AS available_capacity,
+              rider.last_seen_at
+       FROM riders AS rider
+       INNER JOIN actors AS actor ON actor.id = rider.actor_id
+       WHERE actor.actor_type = 'rider'
+         AND actor.is_active = TRUE
+         AND rider.is_active = TRUE
+         AND rider.is_available = TRUE
+         AND rider.location IS NOT NULL
+         AND rider.last_seen_at >= NOW() - ($4 * INTERVAL '1 second')
+         AND rider.active_load + rider.reserved_load < rider.capacity
+         AND ST_DWithin(
+           rider.location,
+           ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
+           $1
+         )
+       ORDER BY distance_meters ASC, rider.actor_id ASC
+       LIMIT $5`,
+      [
+        input.radiusMeters,
+        input.lng,
+        input.lat,
+        input.offlineAfterSeconds,
+        input.limit ?? 100,
+      ],
+    );
+
+    return result.rows.map((row) => ({
+      rider_actor_id: row.rider_actor_id,
+      distance_meters: Number(row.distance_meters),
+      available_capacity: row.available_capacity,
+      last_seen_at: row.last_seen_at,
+    }));
   }
 
   async listPendingOffers(riderActorId: string): Promise<RiderOfferSummary[]> {

@@ -15,3 +15,10 @@ export interface RiderOfferSummary {
   offer_id: string;
   order_id: string;
 }
+
+export interface NearbyRiderCandidate {
+  rider_actor_id: string;
+  distance_meters: number;
+  available_capacity: number;
+  last_seen_at: Date;
+}

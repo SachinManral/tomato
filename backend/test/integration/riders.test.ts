@@ -298,7 +298,7 @@ describe('Phase 5 rider location and presence integration', () => {
     const response = await app.inject({
       method: 'GET',
       url: `/api/riders/${riderId}/offers`,
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { authorization: `Bearer ${riderToken}` },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
@@ -310,7 +310,7 @@ describe('Phase 5 rider location and presence integration', () => {
     const forbidden = await app.inject({
       method: 'GET',
       url: `/api/riders/${otherRiderId}/offers`,
-      headers: { authorization: `Bearer ${auth}` },
+      headers: { authorization: `Bearer ${riderToken}` },
     });
     expect(forbidden.statusCode).toBe(403);
   });

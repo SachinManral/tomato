@@ -76,6 +76,13 @@ export const envSchema = z
     OFFER_TTL_SECONDS: z.coerce.number().int().positive().default(30),
     RIDER_OFFLINE_AFTER_SECONDS: z.coerce.number().int().positive().default(60),
     LOCATION_HISTORY_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
+    OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60000).default(500),
+    OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+    OUTBOX_CLAIM_LEASE_SECONDS: z.coerce.number().int().min(5).max(300).default(30),
+    DISPATCH_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+    EXPIRY_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+    DISPATCH_MAX_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+    DISPATCH_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(1000).default(20),
     FRONTEND_ORIGIN: urlWithProtocols(['http:', 'https:'], 'FRONTEND_ORIGIN').default(
       'http://localhost:3000',
     ),

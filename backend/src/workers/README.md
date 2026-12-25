@@ -1,9 +1,11 @@
 # Worker processes
 
-Keep worker entry points separate from HTTP route handlers. Planned consumers:
+Keep worker entry points separate from HTTP route handlers. Start the standalone worker runtime with `npm run worker:dev` (development) or `npm run worker:start` (`node dist/worker.js`).
 
-- `dispatch`: process READY-order jobs.
-- `offer-expiry`: expire stale offers and schedule the next candidate.
-- `outbox-publisher`: publish committed domain events.
+Implemented consumers in `src/worker.ts`:
 
-Every job is at-least-once and must be idempotent. Queue state is not the source of truth; re-read PostgreSQL before every state mutation.
+- `OutboxPublisher` (`src/events/outbox-publisher.ts`): claims unpublished `outbox` rows via `FOR UPDATE SKIP LOCKED` with a bounded lease (`locked_until`), enqueues `dispatch-order` jobs into BullMQ outside the DB transaction, and marks `published_at` or applies exponential backoff on Redis failure.
+- `DispatchWorker` (`src/workers/dispatch.worker.ts`): reloads authoritative `READY` order state, ranks eligible nearby riders via PostGIS, atomically reserves capacity (`reserved_load + 1`) and inserts a `PENDING` offer with `expires_at`, schedules delayed `expire-offer` jobs, and handles bounded no-rider retries.
+- `OfferExpiryWorker` (`src/workers/offer-expiry.worker.ts`): expires still-`PENDING` offers past `expires_at`, releases `reserved_load` once, records `attempted_rider_ids`, and enqueues the next candidate progression.
+
+Every job is at-least-once and idempotent. PostgreSQL remains the source of truth; BullMQ delayed jobs are wake-up triggers only.

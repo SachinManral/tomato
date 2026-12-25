@@ -52,7 +52,16 @@ describe('payment webhook signature verification', () => {
     ).toThrow(AppError);
   });
 
-  it('rejects expired timestamps and duplicate signature headers', () => {
+  it('rejects non-canonical timestamps and duplicate signature headers', () => {
+    expect(() =>
+      verifyPaymentWebhookSignature({
+        signatureHeader: 't=0' + now + ',v1=' + signature(rawBody, now).split(',v1=')[1],
+        rawBody,
+        secret,
+        toleranceSeconds: 300,
+        nowUnixSeconds: now,
+      }),
+    ).toThrow(AppError);
     expect(() =>
       verifyPaymentWebhookSignature({
         signatureHeader: signature(rawBody, now - 301),

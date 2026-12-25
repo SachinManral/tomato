@@ -88,6 +88,26 @@ describe('Phase 4 payment webhook integration', () => {
     return 't=' + timestamp + ',v1=' + digest;
   }
 
+  function signatureForBytes(rawBody: Buffer, timestamp = Math.floor(Date.now() / 1000)): string {
+    const digest = createHmac('sha256', env.PAYMENT_WEBHOOK_SECRET)
+      .update(String(timestamp) + '.', 'utf8')
+      .update(rawBody)
+      .digest('hex');
+    return 't=' + timestamp + ',v1=' + digest;
+  }
+
+  async function postRawWebhook(rawBody: Buffer, timestamp = Math.floor(Date.now() / 1000)) {
+    return app.inject({
+      method: 'POST',
+      url: '/api/payments/webhook',
+      headers: {
+        'content-type': 'application/json',
+        'x-signature': signatureForBytes(rawBody, timestamp),
+      },
+      payload: rawBody,
+    });
+  }
+
   async function postWebhook(
     rawBody: string,
     timestamp = Math.floor(Date.now() / 1000),
@@ -261,6 +281,20 @@ describe('Phase 4 payment webhook integration', () => {
     const invalidJson = await postWebhook('{not json');
     expect(invalidJson.statusCode).toBe(400);
     expect(invalidJson.json().error.code).toBe('INVALID_WEBHOOK_JSON');
+
+    const invalidUtf8 = await postRawWebhook(Buffer.from([0x7b, 0xff, 0x7d]));
+    expect(invalidUtf8.statusCode).toBe(400);
+    expect(invalidUtf8.json().error.code).toBe('INVALID_WEBHOOK_ENCODING');
+
+    const invalidEvent = await postWebhook(
+      JSON.stringify({
+        id: 'evt_phase4_invalid_schema',
+        type: 'payment.succeeded',
+        data: { order_id: orderId, amount: 24900, unexpected: true },
+      }),
+    );
+    expect(invalidEvent.statusCode).toBe(400);
+    expect(invalidEvent.json().error.code).toBe('VALIDATION_ERROR');
 
     expect(await getOrderPaymentStatus()).toBe('PENDING');
     const payments = await pool.query('SELECT id FROM payments WHERE order_id = $1', [orderId]);

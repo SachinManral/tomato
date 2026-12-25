@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
+import { TextDecoder } from 'node:util';
 import { AppError } from '../../common/errors/app-error.js';
 import type { Env } from '../../config/env.js';
 import { PaymentsRepository } from './payments.repository.js';
@@ -98,9 +99,16 @@ export async function registerPaymentRoutes(
         toleranceSeconds: options.env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS,
       });
 
+      let decodedText: string;
+      try {
+        decodedText = new TextDecoder('utf-8', { fatal: true }).decode(rawBody);
+      } catch {
+        throw new AppError('INVALID_WEBHOOK_ENCODING', 'Webhook body must contain valid UTF-8', 400);
+      }
+
       let decoded: unknown;
       try {
-        decoded = JSON.parse(rawBody.toString('utf8'));
+        decoded = JSON.parse(decodedText);
       } catch {
         throw new AppError('INVALID_WEBHOOK_JSON', 'Webhook body is not valid JSON', 400);
       }

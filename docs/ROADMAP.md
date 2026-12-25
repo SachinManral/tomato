@@ -1,6 +1,6 @@
 # Tomato Live — backend-first delivery plan
 
-**Status:** Planned; no implementation phase is marked complete by this document.  
+**Status:** Phase 3 order lifecycle is verified on `main`; later mandatory workflows remain planned or in progress. Verification evidence is recorded in Section 6.  
 **Delivery approach:** Backend-first, incremental, test-driven, security-first.  
 **Primary objective:** Meet the exact evaluation contract while building a reliable system for 50,000 orders/day in one city.
 
@@ -187,6 +187,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ### Phase 4 — payment webhook and payment gate (M6)
 
+**Status:** Implementation in progress on `feat/phase-4-payment-webhook`; CI verification pending.  
 **Planning estimate:** 1–2 days  
 **Priority:** P0
 
@@ -435,5 +436,6 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 0 & 0.1 (Engineering baseline & stabilization):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1A & 1A.1 (PostgreSQL/PostGIS migration infrastructure):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1B.1 (Core actors, restaurants, riders and catalog schema):** Verified by GitHub Actions run #25, including real PostgreSQL/PostGIS and Redis integration tests.
-- **Phase 3 (Order lifecycle and idempotent creation M2):** In progress. Corrective implementation is on an isolated repair branch; migration application, database integration tests, race tests and CI on the repair commit remain required before this phase can be marked verified.
-- **Later domain APIs and workflows:** Orders, payments, live location ingestion, dispatch, SSE and AI support are not implemented yet.
+- **Phase 3 (Order lifecycle and idempotent creation M2): VERIFIED on `main`.** GitHub Actions [run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813) passed 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests (including order creation/idempotency/authorization/payment-gate/transition-race cases), formatting, lint, typecheck, backend build, frontend typecheck/build, migration apply and idempotent re-run for migrations 001–005, and checksum verification with no mismatches.
+- **Phase 4 (Payment webhook and payment gate M6):** In progress on `feat/phase-4-payment-webhook`; pending PostgreSQL integration and GitHub Actions verification.
+- **Later domain APIs and workflows:** Live location ingestion, dispatch, SSE and AI support are not implemented yet.

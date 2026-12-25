@@ -75,11 +75,7 @@ describe('Phase 3 orders integration', () => {
     },
   });
 
-  async function createOrder(
-    key = randomUUID(),
-    body = payload(),
-    auth = customerToken,
-  ) {
+  async function createOrder(key: string = randomUUID(), body = payload(), auth = customerToken) {
     return app.inject({
       method: 'POST',
       url: '/api/orders',
@@ -139,14 +135,12 @@ describe('Phase 3 orders integration', () => {
       'DELETE FROM orders WHERE customer_id = ANY($1::uuid[]) OR restaurant_id = ANY($2::uuid[])',
       [actorIds, [restaurantId, otherRestaurantId]],
     );
-    await pool.query(
-      'DELETE FROM menu_items WHERE id = ANY($1::uuid[])',
-      [[menuItemId, otherMenuItemId]],
-    );
-    await pool.query(
-      'DELETE FROM restaurants WHERE id = ANY($1::uuid[])',
-      [[restaurantId, otherRestaurantId]],
-    );
+    await pool.query('DELETE FROM menu_items WHERE id = ANY($1::uuid[])', [
+      [menuItemId, otherMenuItemId],
+    ]);
+    await pool.query('DELETE FROM restaurants WHERE id = ANY($1::uuid[])', [
+      [restaurantId, otherRestaurantId],
+    ]);
     await pool.query('DELETE FROM actors WHERE id = ANY($1::uuid[])', [actorIds]);
   });
 
@@ -177,9 +171,10 @@ describe('Phase 3 orders integration', () => {
       name_snapshot: string;
       unit_price_minor: number;
       line_total_minor: number;
-    }>('SELECT name_snapshot, unit_price_minor, line_total_minor FROM order_items WHERE order_id = $1', [
-      order.id,
-    ]);
+    }>(
+      'SELECT name_snapshot, unit_price_minor, line_total_minor FROM order_items WHERE order_id = $1',
+      [order.id],
+    );
     expect(items.rows).toEqual([
       {
         name_snapshot: 'Test Meal',
@@ -217,11 +212,7 @@ describe('Phase 3 orders integration', () => {
 
   it('creates exactly one order for concurrent identical idempotency requests', async () => {
     const key = 'phase3-concurrent-0001';
-    const responses = await Promise.all([
-      createOrder(key),
-      createOrder(key),
-      createOrder(key),
-    ]);
+    const responses = await Promise.all([createOrder(key), createOrder(key), createOrder(key)]);
     expect(responses.every((response) => response.statusCode === 201)).toBe(true);
     expect(new Set(responses.map((response) => response.json().id)).size).toBe(1);
     const count = await pool.query<{ count: string }>(

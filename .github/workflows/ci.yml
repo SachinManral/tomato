@@ -46,7 +46,12 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run test:integration
+      - run: |
+          npm run db:migrate
+          npm run db:migrate
+          npm run db:migrate:verify
+          npm run db:migrate:status
+          npm run test:integration
         env:
           NODE_ENV: test
           LOG_LEVEL: silent

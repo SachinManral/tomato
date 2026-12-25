@@ -92,6 +92,10 @@ Available backend scripts:
 - `npm run test:watch` — run Vitest in watch mode
 - `npm run test:coverage` — run unit/API tests with V8 coverage
 - `npm run test:integration` — run PostgreSQL/PostGIS & Redis integration tests (requires running services)
+- `npm run db:migrate` — apply pending SQL migrations (`backend/migrations/`) with advisory locking
+- `npm run db:migrate:status` — inspect applied, pending, and checksum-verified migrations
+- `npm run db:migrate:verify` — fail if any migrations are pending or have checksum mismatches
+- `ALLOW_DEV_DB_RESET=true npm run db:reset:dev` — reset isolated local dev/test database (blocked in production)
 
 ### Health and readiness endpoints
 

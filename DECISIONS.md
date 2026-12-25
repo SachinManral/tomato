@@ -64,3 +64,12 @@ Record decisions that constrain future implementation. New decisions should incl
 - **Choice:** Adopt a color palette of cream backgrounds (#FFF9E7), forest green (#1E3932) for primary elements, warm amber (#F3B259) for actions, espresso (#2D170B) for borders, and muted olive (#6B6453) for secondary text. Use 'Bebas Neue' for display headings and 'Cormorant Garamond' for editorial accent, with 'DM Sans' as the system sans-serif and 'DM Mono' for technical identifiers. Build UI components with consistent rounded corners, subtle shadows, and semantic status badges. Preserve all existing functionality and API integrations.
 - **Alternatives:** Maintain the existing dark dashboard theme; use a generic neutral SaaS design.
 - **Consequences:** All new and modified UI components follow the established design tokens; visual consistency across pages; developers must reference --color-* variables when adding new elements; documentation must be updated to reflect the new token system.
+
+## D-008 — SQL-first PostgreSQL migration runner on `pg`
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+- **Context:** Tomato Live requires deterministic, versioned, tamper-evident PostgreSQL/PostGIS migrations with concurrency locking, transactional safety, and zero ORM lock-in.
+- **Choice:** Implement a minimal, SQL-first migration runner (`backend/src/db/`) directly on the existing `pg` driver using numbered `.sql` files, SHA-256 checksum verification, PostgreSQL advisory locks (`pg_advisory_lock`), a `schema_migrations` tracking table, and forward-only repair.
+- **Alternatives:** `node-pg-migrate` (lacks built-in SHA-256 tamper detection and leans toward JS DSLs), external binaries like `flyway`/`goose` (add non-Node toolchain setup on Windows/CI), or adopting an ORM solely for migrations.
+- **Consequences:** Zero new runtime dependencies or `npm audit` surface; full control over advisory locking, `lock_timeout`, `statement_timeout`, and `-- migration: no-transaction` support for `CREATE INDEX CONCURRENTLY`; forward-only recovery replaces brittle automatic down-migrations.

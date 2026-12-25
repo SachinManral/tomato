@@ -12,6 +12,7 @@ import { REQUEST_ID_HEADER, resolveRequestId } from './common/utils/request-id.j
 import { checkPostgresReadiness, type DependencyProbe } from './plugins/postgres.js';
 import { checkRedisReadiness } from './plugins/redis.js';
 import { registerEvalActorRoutes } from './modules/eval/eval.routes.js';
+import { registerOrdersRoutes } from './modules/orders/orders.routes.js';
 
 export interface BuildAppOptions {
   env: Env;
@@ -27,23 +28,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const { env } = options;
 
   if (env.EVAL_ENABLED && (!options.postgresPool?.connect || !options.rateLimitRedis)) {
-    throw new Error(
-      'Evaluator provisioning requires PostgreSQL transactions and Redis rate limits',
-    );
+    throw new Error('Evaluator provisioning requires PostgreSQL transactions and Redis rate limits');
   }
 
   const app = Fastify({
     logger: options.logger === false ? false : buildLoggerOptions(env),
     requestIdHeader: false,
-    genReqId: (req) =>
-      resolveRequestId(req.headers[REQUEST_ID_HEADER], {
-        trustExternal: env.TRUST_REQUEST_ID_HEADER,
-      }),
-    ajv: {
-      customOptions: {
-        removeAdditional: false,
-      },
-    },
+    genReqId: (req) => resolveRequestId(req.headers[REQUEST_ID_HEADER], {
+      trustExternal: env.TRUST_REQUEST_ID_HEADER,
+    }),
+    ajv: { customOptions: { removeAdditional: false } },
   });
 
   app.addHook('onSend', async (request, reply) => {
@@ -54,29 +48,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(jwt, {
     secret: env.JWT_SECRET,
     sign: { iss: env.JWT_ISSUER, aud: env.JWT_AUDIENCE, algorithm: 'HS256' },
-    verify: {
-      allowedIss: env.JWT_ISSUER,
-      allowedAud: env.JWT_AUDIENCE,
-      algorithms: ['HS256'],
-    },
+    verify: { allowedIss: env.JWT_ISSUER, allowedAud: env.JWT_AUDIENCE, algorithms: ['HS256'] },
   });
   await app.register(swagger, {
     openapi: {
-      info: {
-        title: 'Tomato Live API',
-        version: '0.1.0',
-        description: 'Order dispatch and live tracking API',
-      },
-      servers: [{ url: `http://localhost:${env.PORT}` }],
+      info: { title: 'Tomato Live API', version: '0.1.0', description: 'Order dispatch and live tracking API' },
+      servers: [{ url: 'http://localhost:' + env.PORT }],
       components: {
-        securitySchemes: {
-          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-        },
+        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
       },
     },
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
-
   registerErrorHandler(app);
 
   const postgresProbe: DependencyProbe =
@@ -89,26 +72,19 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     options.redisProbe ??
     (options.redisClient
       ? () => checkRedisReadiness(options.redisClient!, env.HEALTH_CHECK_TIMEOUT_MS)
-      : async () => ({ ok: false, error: 'Redis not configured' }));
+      : async () => ({ ok: false, error: 'Redis unavailable' }));
 
-  app.get('/health', async () => ({
-    status: 'ok',
-    service: 'tomato-live-api',
-  }));
-
+  app.get('/health', async () => ({ status: 'ok', service: 'tomato-live-api' }));
   app.get('/ready', async (_request, reply) => {
     const [pgResult, redisResult] = await Promise.all([postgresProbe(), redisProbe()]);
-    const isReady = pgResult.ok && redisResult.ok;
-
-    const payload = {
-      status: isReady ? 'ready' : 'not_ready',
+    const ready = pgResult.ok && redisResult.ok;
+    return reply.status(ready ? 200 : 503).send({
+      status: ready ? 'ready' : 'not_ready',
       dependencies: {
         postgres: pgResult.ok ? 'ok' : 'unavailable',
         redis: redisResult.ok ? 'ok' : 'unavailable',
       },
-    };
-
-    return reply.status(isReady ? 200 : 503).send(payload);
+    });
   });
 
   if (env.EVAL_ENABLED && options.postgresPool?.connect && options.rateLimitRedis) {
@@ -121,11 +97,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   if (options.postgresPool?.connect) {
     await registerOrdersRoutes(app, {
-      pool: options.postgresPool as Pick<Pool, 'query'> & { connect?: import('pg').Pool['connect'] },
-      redis: options.rateLimitRedis,
+      pool: options.postgresPool as Pick<Pool, 'query' | 'connect'>,
     });
   }
 
-  // Domain modules are registered here as they are implemented. Keep HTTP handlers thin.
   return app;
 }

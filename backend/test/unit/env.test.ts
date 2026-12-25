@@ -3,7 +3,7 @@ import { parseEnv } from '../../src/config/env.js';
 
 const validBaseEnv: Record<string, string> = {
   NODE_ENV: 'development',
-  DATABASE_URL: '***localhost:5432/tomato_live',
+  DATABASE_URL: 'postgresql://test:test@localhost:5432/tomato_live',
   REDIS_URL: 'redis://localhost:6379',
   JWT_SECRET: 'a-very-long-and-random-development-jwt-secret-value',
   PAYMENT_WEBHOOK_SECRET: 'a-valid-webhook-secret',

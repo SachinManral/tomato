@@ -25,6 +25,27 @@ describe('Fastify application foundation', () => {
     expect(response.headers['x-request-id']).toMatch(/^req_/);
   });
 
+  it('refuses evaluator startup without PostgreSQL transactions and Redis rate limiting', async () => {
+    await expect(
+      buildApp({ env: createTestEnv({ EVAL_ENABLED: true }), logger: false }),
+    ).rejects.toThrow(
+      'Evaluator provisioning requires PostgreSQL transactions and Redis rate limits',
+    );
+  });
+
+  it('serves the OpenAPI document and Swagger UI at /docs', async () => {
+    const app = await buildApp({ env: createTestEnv(), logger: false });
+    apps.push(app);
+
+    const ui = await app.inject({ method: 'GET', url: '/docs' });
+    const spec = await app.inject({ method: 'GET', url: '/docs/json' });
+
+    expect(ui.statusCode).toBe(200);
+    expect(ui.headers['content-type']).toContain('text/html');
+    expect(spec.statusCode).toBe(200);
+    expect(spec.json().openapi).toBe('3.0.3');
+  });
+
   it('returns 200 on /ready when PostgreSQL and Redis are healthy', async () => {
     const app = await buildApp({
       env: createTestEnv(),

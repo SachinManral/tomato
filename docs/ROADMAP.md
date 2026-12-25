@@ -96,6 +96,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0
 
 **Scope**
+
 - Confirm Node.js 22, TypeScript strictness, Fastify and dependency versions.
 - Confirm backend package scripts, lockfile, lint, formatting and test runner.
 - Establish module boundaries: `config`, `common`, `plugins`, `modules`, `workers`, `events`, `db`.
@@ -105,6 +106,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Start PostgreSQL/PostGIS and Redis through local Compose.
 
 **Exit criteria**
+
 - Fresh clone can install and start infrastructure using documented commands.
 - API starts and shuts down cleanly.
 - Health and readiness distinguish process liveness from dependency readiness.
@@ -117,6 +119,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0
 
 **Scope**
+
 - Design normalized schema and forward-only migrations for users/actors, restaurants, riders, orders, order items, idempotency keys, payments/events, rider locations, offers, assignments, outbox and order events.
 - Enable PostGIS and define SRID/coordinate conventions.
 - Add constraints, foreign keys, unique indexes, partial indexes and query-oriented indexes.
@@ -126,6 +129,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Define transaction boundaries and repository interfaces without building speculative generic abstractions.
 
 **Exit criteria**
+
 - Migrations apply on an empty database and a documented rollback/restore path exists.
 - Schema constraints protect critical uniqueness and referential invariants.
 - `/docs` serves the current OpenAPI contract.
@@ -138,6 +142,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0
 
 **Scope**
+
 - JWT issue/verification, issuer/audience, expiry and key rotation strategy.
 - Roles: `customer`, `restaurant`, `rider`, `admin`.
 - Ownership/resource policy helpers; URL IDs never imply authorization.
@@ -145,12 +150,16 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Guard `POST /api/eval/actors` behind `EVAL_ENABLED=true`, deployment allowlisting/rate limiting and strict input bounds.
 - Return exact evaluator actor response keys and nesting; generate tokens securely and expose only once.
 - Prevent evaluator hook from becoming a public actor-provisioning backdoor.
+- The evaluator route is bounded to 150 riders, 50 restaurants, 500 customers, 600 total actors, and capacity 1–20; production requires an exact IP allowlist and Redis-backed rate limiting.
+- Evaluator-created rider profiles store the supplied initial position as WGS 84 geography in migration 003; this is fixture seeding, not live location ingestion.
 
 **Exit criteria**
+
 - Role matrix tests cover allowed and denied actions.
 - Cross-customer, cross-rider and cross-restaurant access tests pass.
 - Expired, malformed, wrong-issuer and wrong-audience JWTs are rejected.
 - Evaluator hook is disabled by default and exact response shape is contract-tested.
+- Evaluator actor/profile creation rolls back as one PostgreSQL transaction on failure.
 
 ### Phase 3 — order lifecycle and idempotent creation (M2)
 
@@ -158,6 +167,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0
 
 **Scope**
+
 - Implement `POST /api/orders`, `GET /api/orders/:id` and `POST /api/orders/:id/status`.
 - Validate line items and calculate total server-side from trusted catalog/pricing data; never trust client total.
 - Require `Idempotency-Key`; scope by actor and operation; persist normalized request hash and response.
@@ -168,6 +178,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Write order event and outbox record in the same transaction as each state change.
 
 **Exit criteria**
+
 - Repeated create requests cannot create duplicate orders.
 - Key reuse with a different payload is rejected.
 - Illegal transitions and concurrent transition races are rejected.
@@ -180,6 +191,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0
 
 **Scope**
+
 - Implement `POST /api/payments/webhook` with route-specific raw-body capture.
 - Parse `X-Signature: t=<unix seconds>,v1=<hex>`; sign exact UTF-8 bytes `${t}.${rawBody}`.
 - Enforce configured timestamp tolerance and constant-time signature comparison.
@@ -191,6 +203,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Keep `PAYMENT_WEBHOOK_SECRET` in deployment secrets only. Evaluator deployment value is configured out-of-band as specified by the brief.
 
 **Exit criteria**
+
 - Valid webhook succeeds and causes exactly one payment transition.
 - Forged signature, altered body, malformed signature, old timestamp and amount mismatch are rejected.
 - Duplicate event replay does not repeat side effects.
@@ -203,6 +216,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0
 
 **Scope**
+
 - Implement `POST /api/riders/:id/location` and `GET /api/riders/:id/offers`.
 - Validate latitude/longitude bounds, timestamp, heading and speed.
 - Authenticate matching rider or admin; reject spoofed rider IDs.
@@ -214,6 +228,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Add rate limits, payload limits and stale/out-of-order ping handling.
 
 **Exit criteria**
+
 - Location endpoint is authenticated, validated and tested.
 - Nearest-rider query uses spatial index and excludes stale/inactive riders.
 - Stale location cannot be treated as current or shown as live.
@@ -226,6 +241,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0 — highest risk phase
 
 **Scope**
+
 - Trigger dispatch only after a committed READY transition; publish through transactional outbox.
 - Implement BullMQ worker(s) with bounded retries, backoff, dead-letter/failed-job visibility and graceful shutdown.
 - Query eligible candidates within configurable radius using PostGIS distance and stable tie-breaking.
@@ -239,6 +255,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Add metrics for queue lag, dispatch latency, candidate count, offer acceptance, expiry and retry.
 
 **Required race tests**
+
 - Two workers dispatch the same READY order.
 - Two orders compete for the final rider capacity slot.
 - Rider accepts at the same time as expiry.
@@ -249,6 +266,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - A rider with capacity 2 receives no more than two combined reserved + active loads.
 
 **Exit criteria**
+
 - Database constraints and transaction tests prove no double assignment and no capacity overflow.
 - Late accept always fails regardless of queue timing.
 - Offer expiry releases reservation once and next rider is attempted.
@@ -261,6 +279,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0 before release
 
 **Scope**
+
 - Add query plans and indexes for hot paths: order lookup, idempotency, eligible riders, active offers, assignments, outbox polling and event replay.
 - Bound DB pool sizes, worker concurrency, Redis connections and request payload sizes.
 - Add per-route rate limits and stricter limits for auth, location and evaluator hooks.
@@ -272,6 +291,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Tune based on measured bottlenecks; avoid premature caching and speculative complexity.
 
 **Initial performance objectives (targets to validate, not claims)**
+
 - Order create/read/status API p95 ≤ 200 ms under the defined baseline load, excluding external provider latency.
 - Location ingest API p95 ≤ 100 ms under the location test profile.
 - READY-to-first-offer p95 ≤ 2 seconds when an eligible rider exists and dependencies are healthy.
@@ -280,6 +300,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Record environment, dataset, concurrency, warm-up, duration, p50/p95/p99, throughput, errors and resource saturation for every benchmark.
 
 **Exit criteria**
+
 - Baseline and peak-load reports are committed.
 - No critical correctness/security regression under load.
 - Performance targets are either met or documented with measured bottleneck and remediation issue.
@@ -291,6 +312,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P1 after dispatch invariants are stable
 
 **Scope**
+
 - Implement `GET /api/orders/:id/track` using SSE.
 - Authorize each subscriber against order ownership/role.
 - Persist order events with monotonic per-order event IDs.
@@ -302,6 +324,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Protect against subscriber flooding and unauthorized stream enumeration.
 
 **Exit criteria**
+
 - Customer receives status/location updates for own order only.
 - Reconnect replays missed persisted events.
 - Stale/no-location state is explicit.
@@ -314,6 +337,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P1 after reliable order/event data exists
 
 **Scope**
+
 - Implement `POST /api/support/ask`.
 - Define typed tools: get order status, latest rider location, order event timeline and delay evidence.
 - Enforce actor ownership in the tool layer, not only in prompt instructions.
@@ -325,6 +349,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Add prompt-injection tests using untrusted order notes and customer text.
 
 **Exit criteria**
+
 - Answers to “where is my order?” and “why is it late?” are grounded in real authorized tool output.
 - Cross-customer data access is impossible at tool boundary.
 - Missing facts yield an explicit unknown response.
@@ -337,6 +362,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P0 release gate
 
 **Scope**
+
 - Validate every exact required route/method/header and response shape against evaluator tests.
 - Keep `POST /api/eval/actors` disabled by default; enable only on isolated evaluation deployment.
 - Configure webhook secret through deployment secret store, never repository files.
@@ -349,6 +375,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Record actual test/benchmark output and known limitations.
 
 **Exit criteria**
+
 - Required evaluation contract passes in a clean deployment.
 - API and worker can restart independently without losing durable work.
 - Secrets are not exposed in repository, logs or frontend bundle.
@@ -361,6 +388,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 **Priority:** P2
 
 **Scope**
+
 - Typed API client generated/validated from OpenAPI.
 - Auth-aware views for customer, restaurant, rider and operations roles.
 - Order creation/status and dispatch operations.
@@ -370,6 +398,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - No business invariant is duplicated as frontend authority.
 
 **Exit criteria**
+
 - Core journeys work against deployed backend.
 - UI handles API failures and SSE reconnect correctly.
 - Accessibility, responsive and browser tests pass.
@@ -377,17 +406,17 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ## 4. Release gates
 
-| Gate | Required evidence |
-|---|---|
-| G0 — runnable baseline | Clean install, CI, health/readiness, migrations |
-| G1 — secure API | JWT/roles, validation, error contract, evaluator guard |
-| G2 — order correctness | Idempotency, state-machine and ownership tests |
-| G3 — payment correctness | Raw-body HMAC, tolerance, replay and amount tests |
-| G4 — location correctness | PostGIS query, freshness/offline and ingestion tests |
-| G5 — dispatch correctness | Race suite, invariant assertions, late-accept test |
-| G6 — performance | Reproducible benchmark report and no invariant failures |
-| G7 — realtime/support | SSE replay/auth and grounded AI tests |
-| G8 — release | Evaluation contract, deployment, secrets and runbooks |
+| Gate                      | Required evidence                                       |
+| ------------------------- | ------------------------------------------------------- |
+| G0 — runnable baseline    | Clean install, CI, health/readiness, migrations         |
+| G1 — secure API           | JWT/roles, validation, error contract, evaluator guard  |
+| G2 — order correctness    | Idempotency, state-machine and ownership tests          |
+| G3 — payment correctness  | Raw-body HMAC, tolerance, replay and amount tests       |
+| G4 — location correctness | PostGIS query, freshness/offline and ingestion tests    |
+| G5 — dispatch correctness | Race suite, invariant assertions, late-accept test      |
+| G6 — performance          | Reproducible benchmark report and no invariant failures |
+| G7 — realtime/support     | SSE replay/auth and grounded AI tests                   |
+| G8 — release              | Evaluation contract, deployment, secrets and runbooks   |
 
 A phase is not considered complete because files exist or a coding agent says it is done. It is complete only when its exit criteria are demonstrated.
 
@@ -405,5 +434,6 @@ A phase is not considered complete because files exist or a coding agent says it
 
 - **Phase 0 & 0.1 (Engineering baseline & stabilization):** Merged and verified on `main` (CI run #19 passed).
 - **Phase 1A & 1A.1 (PostgreSQL/PostGIS migration infrastructure):** Merged and verified on `main` (CI run #19 passed).
-- **Phase 1B+ (Domain schema, APIs, dispatch, tracking, support):** In progress (`002_core_actors_restaurants_riders_catalog.sql` implemented on `feat/phase-1b-core-domain-schema`); orders, payments, locations, dispatch, SSE, and AI support are not implemented yet.
-
+- **Phase 1B.1 (Core actors, restaurants, riders and catalog schema):** Verified by GitHub Actions run #25, including real PostgreSQL/PostGIS and Redis integration tests.
+- **Phase 2 (Authentication, roles and evaluator actors):** Implementation is in progress on `feat/phase-2-auth-eval-actors`; migration 003 and route behavior still require CI verification.
+- **Later domain APIs and workflows:** Orders, payments, live location ingestion, dispatch, SSE and AI support are not implemented yet.

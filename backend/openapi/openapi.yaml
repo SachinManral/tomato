@@ -2,7 +2,11 @@ openapi: 3.1.0
 info:
   title: Tomato Live API
   version: 0.1.0
-  description: Starter API contract for dispatch, order status, payments and live tracking.
+  description: >-
+    Tomato Live API. JWT bearer tokens use HS256 with actor UUID subject, one of
+    customer/restaurant/rider/admin roles, unique jti, configured issuer and audience,
+    and an exp claim. Tokens default to a one-hour lifetime. Resource ownership is
+    checked against the authenticated actor record.
 servers:
   - url: http://localhost:4000
 security:
@@ -14,6 +18,17 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    ActorTokenClaims:
+      type: object
+      required: [sub, role, jti, iss, aud, iat, exp]
+      properties:
+        sub: { type: string, format: uuid }
+        role: { type: string, enum: [customer, restaurant, rider, admin] }
+        jti: { type: string, format: uuid }
+        iss: { type: string, example: tomato-live }
+        aud: { type: string, example: tomato-live-api }
+        iat: { type: integer }
+        exp: { type: integer }
     ErrorEnvelope:
       type: object
       required: [error]
@@ -35,18 +50,53 @@ components:
         total: { type: number, minimum: 0 }
     EvalActorsRequest:
       type: object
+      additionalProperties: false
       required: [riders, restaurants, customers, near, rider_capacity]
       properties:
-        riders: { type: integer, minimum: 0 }
-        restaurants: { type: integer, minimum: 0 }
-        customers: { type: integer, minimum: 0 }
+        riders: { type: integer, minimum: 0, maximum: 150 }
+        restaurants: { type: integer, minimum: 0, maximum: 50 }
+        customers: { type: integer, minimum: 0, maximum: 500 }
         near:
           type: object
+          additionalProperties: false
           required: [lat, lng]
           properties:
             lat: { type: number, minimum: -90, maximum: 90 }
             lng: { type: number, minimum: -180, maximum: 180 }
-        rider_capacity: { type: integer, minimum: 1 }
+        rider_capacity: { type: integer, minimum: 1, maximum: 20 }
+    EvalActorsResponse:
+      type: object
+      additionalProperties: false
+      required: [riders, restaurants, customers]
+      properties:
+        riders:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, token, capacity]
+            properties:
+              id: { type: string, format: uuid }
+              token: { type: string }
+              capacity: { type: integer, minimum: 1, maximum: 20 }
+        restaurants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, token]
+            properties:
+              id: { type: string, format: uuid }
+              token: { type: string }
+        customers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, token]
+            properties:
+              id: { type: string, format: uuid }
+              token: { type: string }
     RiderOffers:
       type: object
       required: [offers]
@@ -192,7 +242,10 @@ paths:
         '200': { description: Grounded support answer }
   /api/eval/actors:
     post:
-      summary: Create evaluator actors; requires EVAL_ENABLED=true
+      summary: Create bounded evaluator actors; disabled unless EVAL_ENABLED=true
+      description: >-
+        Restricted provisioning endpoint. Production requires EVAL_ALLOWED_IPS and
+        Redis-backed rate limiting. Maximum totals are 600 actors per request.
       security: []
       requestBody:
         required: true
@@ -200,5 +253,13 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/EvalActorsRequest' }
       responses:
-        '201': { description: Test actors and bearer tokens }
+        '201':
+          description: Test actors and bearer tokens; keys are exact and tokens are returned once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvalActorsResponse' }
+        '400': { description: Invalid request or total actor limit exceeded }
+        '403': { description: Request peer IP is not allowlisted }
+        '413': { description: Request body exceeds 8 KiB }
+        '429': { description: Route rate limit exceeded }
         '404': { description: Disabled outside evaluator environment }

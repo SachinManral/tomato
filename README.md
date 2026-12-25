@@ -70,7 +70,7 @@ docker compose -f infra/docker-compose.yml up -d
 docker compose -f infra/docker-compose.yml ps
 ```
 
-This starts PostgreSQL 16 with PostGIS 3.4 (`localhost:5432`) and Redis 7 (`localhost:6379`) using local-development-only credentials.
+This starts PostgreSQL 16 with PostGIS 3.4 (`localhost:5432`) and Redis 7 (`localhost:6379`) using local-development-only credentials. CI uses the same service versions and independent CI-only credentials.
 
 ### 2. Backend setup and commands
 
@@ -106,6 +106,7 @@ Available backend scripts:
 ### Troubleshooting
 
 - **Environment validation error on startup:** Ensure `backend/.env` exists with valid `DATABASE_URL` (`postgresql://...`), `REDIS_URL` (`redis://...`), `JWT_SECRET` (32+ chars), and `PAYMENT_WEBHOOK_SECRET` (16+ chars). In `NODE_ENV=production`, placeholder secrets are rejected.
+- **Evaluator provisioning:** Keep `EVAL_ENABLED=false` by default. Production startup also requires `EVAL_ALLOWED_IPS` (comma-separated exact IPv4/IPv6 addresses) when enabling it. `JWT_TOKEN_TTL_SECONDS` defaults to 3600; production `JWT_SECRET` must have at least 43 characters of secret material. JWT secret rotation invalidates outstanding tokens signed by the previous secret.
 - **`/ready` returns `503`:** Confirm Docker Desktop/Engine is running and `docker compose -f infra/docker-compose.yml ps` shows `postgres` and `redis` as `healthy`.
 - **`npm ci` fails:** Ensure Node.js 22+ is active (`node -v`) and `backend/package-lock.json` is present.
 
@@ -152,9 +153,9 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 
 - Do not commit `.env`, credentials, signing keys, generated actor tokens, database dumps or production data.
 - The requested evaluation webhook secret belongs only in the evaluator's deployment environment. The `.env.example` value is an explicit local/evaluation placeholder, not a production secret.
-- `EVAL_ENABLED` must default to `false` and be enabled only in the isolated evaluation deployment.
+- `EVAL_ENABLED` defaults to `false`; production enablement requires `EVAL_ALLOWED_IPS` and Redis-backed route limiting. The route is intended only for a dedicated evaluation deployment.
 - `TRUST_REQUEST_ID_HEADER` defaults to `false` so untrusted clients cannot spoof internal correlation IDs.
-- See [`docs/DEPENDENCY-SECURITY.md`](docs/DEPENDENCY-SECURITY.md) for current `npm audit` triage and planned major-version upgrades.
+- See [`docs/DEPENDENCY-SECURITY.md`](docs/DEPENDENCY-SECURITY.md) for current backend `npm audit` results and remaining frontend findings.
 - Use constant-time signature comparison and enforce a timestamp tolerance for payment webhook signatures.
 - Authenticated routes must enforce role and resource ownership, not just token validity.
 
@@ -165,8 +166,8 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Monorepo structure, project guidance and CI | Implemented |
 | Backend Phase 0 / 0.1 foundation and stabilization | Implemented; CI run #19 passed |
 | PostgreSQL/PostGIS migration runner (Phase 1A / 1A.1) | Implemented; CI run #19 passed |
-| Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Migration and integration tests merged in PR #6; latest main CI run #21 failed at formatting before executing backend tests |
-| Authentication and evaluator actor endpoint | Not implemented |
+| Core actors, restaurants, riders and catalog schema (Phase 1B.1) | Verified by GitHub Actions run [#25](https://github.com/SachinManral/tomato/actions/runs/51773490046), including 10 PostgreSQL/PostGIS and Redis integration tests |
+| Authentication and evaluator actor endpoint | Phase 2 implementation on `feat/phase-2-auth-eval-actors`; awaiting CI verification |
 | Orders, order items and idempotency | Not implemented |
 | Payment webhook processing | Signature utility exists; webhook route, persistence and replay handling not implemented |
 | Rider location ingestion and presence | Not implemented |
@@ -175,13 +176,11 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | AI support endpoint and tools | Support tool scaffold exists; end-to-end integration not implemented |
 | Frontend dashboard | Static operational UI scaffold; not connected to live APIs |
 | Dispatch load simulator | Placeholder only; planned after API/evaluator actor support |
-| OpenAPI | Starter contract; must be kept in sync with implemented endpoints |
+| OpenAPI | Auth claims and evaluator actor contract documented; remaining business routes are still planned |
 
 ## Reference direction
 
 The visual direction prioritizes operational clarity: map and dispatch data remain primary, while 3D is optional and progressively loaded. Any external design references inform visual quality only; source code and assets must not be copied.
-
-
 ## Backend-first delivery and Agile process
 
 Development is backend-first. Follow the phased implementation scope and release gates in [docs/ROADMAP.md](docs/ROADMAP.md), and the iteration process, Definition of Ready/Done, testing policy and security/performance checklists in [docs/AGILE-METHODOLOGY.md](docs/AGILE-METHODOLOGY.md). A phase is complete only after its exit criteria have been demonstrated by tests and recorded evidence.

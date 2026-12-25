@@ -1,21 +1,23 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
+import type { Redis } from 'ioredis';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import type { Pool } from 'pg';
-import type { Redis } from 'ioredis';
 import type { Env } from './config/env.js';
 import { buildLoggerOptions } from './config/logger.js';
 import { registerErrorHandler } from './common/middleware/error-handler.js';
 import { REQUEST_ID_HEADER, resolveRequestId } from './common/utils/request-id.js';
 import { checkPostgresReadiness, type DependencyProbe } from './plugins/postgres.js';
 import { checkRedisReadiness } from './plugins/redis.js';
+import { registerEvalActorRoutes } from './modules/eval/eval.routes.js';
 
 export interface BuildAppOptions {
   env: Env;
-  postgresPool?: Pick<Pool, 'query'>;
+  postgresPool?: Pick<Pool, 'query'> & Partial<Pick<Pool, 'connect'>>;
   redisClient?: Pick<Redis, 'status' | 'connect' | 'ping'>;
+  rateLimitRedis?: Redis;
   postgresProbe?: DependencyProbe;
   redisProbe?: DependencyProbe;
   logger?: boolean;
@@ -23,6 +25,12 @@ export interface BuildAppOptions {
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { env } = options;
+
+  if (env.EVAL_ENABLED && (!options.postgresPool?.connect || !options.rateLimitRedis)) {
+    throw new Error(
+      'Evaluator provisioning requires PostgreSQL transactions and Redis rate limits',
+    );
+  }
 
   const app = Fastify({
     logger: options.logger === false ? false : buildLoggerOptions(env),
@@ -40,7 +48,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(cors, { origin: env.FRONTEND_ORIGIN, credentials: true });
   await app.register(jwt, {
     secret: env.JWT_SECRET,
-    sign: { iss: env.JWT_ISSUER, aud: env.JWT_AUDIENCE },
+    sign: { iss: env.JWT_ISSUER, aud: env.JWT_AUDIENCE, algorithm: 'HS256' },
+    verify: {
+      allowedIss: env.JWT_ISSUER,
+      allowedAud: env.JWT_AUDIENCE,
+      algorithms: ['HS256'],
+    },
   });
   await app.register(swagger, {
     openapi: {
@@ -92,6 +105,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
     return reply.status(isReady ? 200 : 503).send(payload);
   });
+
+  if (env.EVAL_ENABLED && options.postgresPool?.connect && options.rateLimitRedis) {
+    await registerEvalActorRoutes(app, {
+      env,
+      postgresPool: options.postgresPool as Pick<Pool, 'connect'>,
+      rateLimitRedis: options.rateLimitRedis,
+    });
+  }
 
   // Domain modules are registered here as they are implemented. Keep HTTP handlers thin.
   return app;

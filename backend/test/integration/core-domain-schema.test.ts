@@ -26,11 +26,11 @@ describe('Phase 1B.1 core domain schema integration', () => {
 
   it('applies 001 and 002 in a custom schema and is idempotent on re-run', async () => {
     const first = await runMigrations({ pool, schema: testSchema });
-    expect(first.applied.map((m) => m.version)).toEqual(['001', '002']);
+    expect(first.applied.map((m) => m.version)).toEqual(['001', '002', '003']);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyAppliedCount).toBe(2);
+    expect(second.alreadyAppliedCount).toBe(3);
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
     expect(verified.applied).toHaveLength(2);
@@ -55,6 +55,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
     expect(indexNames.has('idx_actors_type_active')).toBe(true);
     expect(indexNames.has('idx_restaurants_active')).toBe(true);
     expect(indexNames.has('idx_riders_active_available')).toBe(true);
+    expect(indexNames.has('idx_riders_location_gist')).toBe(true);
     expect(indexNames.has('idx_menu_items_restaurant_available')).toBe(true);
   });
 

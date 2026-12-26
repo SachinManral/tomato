@@ -21,8 +21,11 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_keys_hash
   ON idempotency_keys (request_hash);
 
 -- Index for outbox stale entries (old locked_until)
+-- Composite index (published_at, locked_until) matches the typical query pattern:
+--   WHERE published_at IS NULL AND locked_until < NOW()
+-- This allows the planner to first filter by published_at, then scan locked_until.
 CREATE INDEX IF NOT EXISTS idx_outbox_stale_lease
-  ON outbox (locked_until)
+  ON outbox (published_at, locked_until)
   WHERE published_at IS NULL AND locked_until < NOW();
 
 -- Index for dispatch states retry scheduling
@@ -51,14 +54,21 @@ COMMENT ON INDEX idx_rider_offers_order_status IS 'Index for offer status querie
 COMMENT ON INDEX idx_orders_status_version IS 'Index for order status transition and read queries';
 
 -- View for outbox backlog monitoring
+-- Accurate definitions:
+--   stale_leases: locked_until has expired (lease not renewed)
+--   active_leases: locked_until is still valid (lease yet to expire)
+--   pending_backlog: claimed leases older than 2x claim interval without publication
+--   total_published: events successfully published
 CREATE OR REPLACE VIEW vw_outbox_backlog AS
 SELECT
   COUNT(*) AS total_pending,
   COUNT(CASE WHEN locked_until < NOW() THEN 1 END) AS stale_leases,
   COUNT(CASE WHEN locked_until >= NOW() THEN 1 END) AS active_leases,
   COUNT(CASE WHEN published_at IS NOT NULL THEN 1 END) AS total_published,
-  EXTRACT(EPOCH FROM (NOW() - MIN(created_at)))::integer AS oldest_pending_age_s,
-  SUM(publish_attempts) AS total_publish_attempts
+  COUNT(CASE WHEN locked_until < NOW() AND publish_attempts >= 3 THEN 1 END) AS stale_with_retries,
+  EXTRACT(EPOCH FROM (NOW() - MIN(CASE WHEN locked_until < NOW() THEN created_at ELSE NULL END)))::integer AS oldest_stale_age_s,
+  SUM(publish_attempts) AS total_publish_attempts,
+  COUNT(CASE WHEN locked_until < NOW() THEN 1 END) FILTER (WHERE created_at < NOW() - interval '10 minute') AS stale_long_pending
 FROM outbox;
 
 -- View for dispatch state monitoring

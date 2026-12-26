@@ -231,15 +231,28 @@ export async function registerOrdersRoutes(
         );
         const activeAssignment = assignmentResult.rows[0] ?? null;
 
-        if (body.newStatus === order.status) {
-          requireSameStatusNoopAccess(
-            actor,
-            order,
-            body.newStatus,
-            activeAssignment?.rider_actor_id ?? null,
-          );
-          return orderResponse(order);
-        }
+      if (body.newStatus === order.status) {
+        // Accept the no-op if the rider has either an active or completed
+        // assignment for this order – the assignment may have been completed
+        // by a prior DELIVERED transition, and we must not block a legitimate
+        // same-status replay from the same rider.
+        const assignmentResult = await options.pool.query<{
+          rider_actor_id: string;
+        }>(
+          "SELECT rider_actor_id FROM order_assignments WHERE order_id = $1 AND status IN ('ACTIVE', 'COMPLETED') FOR UPDATE",
+          [order.id],
+        );
+        const completedOrActiveAssignment = assignmentResult.rows[0];
+        const assignedRiderId = completedOrActiveAssignment?.rider_actor_id ?? null;
+
+        requireSameStatusNoopAccess(
+          actor,
+          order,
+          body.newStatus,
+          assignedRiderId,
+        );
+        return orderResponse(order);
+      }
         authorizeTransition(actor, order, body.newStatus, activeAssignment?.rider_actor_id ?? null);
 
         const changed = await client.query<OrderRow>(

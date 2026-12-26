@@ -236,14 +236,17 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
           orderIds,
         ]);
         await pool.query('DELETE FROM rider_offers WHERE order_id = ANY($1::uuid[])', [orderIds]);
-        await pool.query('DELETE FROM dispatch_states WHERE order_id = ANY($1::uuid[])', [
-          orderIds,
-        ]);
+        await pool.query('DELETE FROM dispatch_states WHERE order_id = ANY($1::uuid[])', [orderIds]);
         await pool.query('DELETE FROM outbox WHERE order_id = ANY($1::uuid[])', [orderIds]);
         await pool.query('DELETE FROM orders WHERE id = ANY($1::uuid[])', [orderIds]);
       }
       if (actorIds.length > 0) {
         await pool.query('DELETE FROM riders WHERE actor_id = ANY($1::uuid[])', [actorIds]);
+        // Reset rider capacity state in case rider rows persist across schema boundaries.
+        await pool.query(
+          'UPDATE riders SET reserved_load = 0, active_load = 0, is_available = TRUE, is_active = TRUE WHERE actor_id = ANY($1::uuid[])',
+          [actorIds],
+        );
       }
       if (menuItemIds.length > 0) {
         await pool.query('DELETE FROM menu_items WHERE id = ANY($1::uuid[])', [menuItemIds]);

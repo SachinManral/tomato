@@ -159,6 +159,23 @@ export async function registerRiderRoutes(
       if (actor.role !== 'rider') {
         throw new AppError('FORBIDDEN_ROLE', 'Only riders can accept delivery offers', 403);
       }
+
+      // Verify offer ownership: the offer must belong to the authenticated rider.
+      // This is the authoritative check; the rider-path-ID comparison below is
+      // a secondary guard that must not break valid requests.
+      const offerRow = await options.pool.query<{
+        id: string;
+        rider_actor_id: string;
+      }>(
+        'SELECT id, rider_actor_id FROM rider_offers WHERE id = $1 FOR UPDATE',
+        [request.params.offerId],
+      );
+      const offer = offerRow.rows[0];
+      if (!offer || offer.rider_actor_id !== actor.id) {
+        throw new AppError('RESOURCE_FORBIDDEN', 'A rider can only accept their own offers', 403);
+      }
+
+      // Rider-path-ID secondary guard – must not reject a legitimate request.
       if (actor.id !== request.params.id) {
         throw new AppError('RESOURCE_FORBIDDEN', 'A rider can only accept their own offers', 403);
       }

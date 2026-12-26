@@ -277,14 +277,14 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 **Scope**
 
-- Add query plans and indexes for hot paths: order lookup, idempotency, eligible riders, active offers, assignments, outbox polling and event replay.
+- Add query plans and indexes for hot paths: order lookup, idempotency, eligible riders, active offers, assignments, outbox polling and event replay. Migration `009` adds 8 PostGIS/spatial indexes and 3 monitoring views (`vw_outbox_backlog`, `vw_dispatch_states_summary`, `vw_rider_capacity`).
 - Bound DB pool sizes, worker concurrency, Redis connections and request payload sizes.
 - Add per-route rate limits and stricter limits for auth, location and evaluator hooks.
 - Add request timeout/abort propagation and external provider timeouts.
 - Add structured logs, request/trace correlation, metrics and health checks.
 - Add outbox backlog monitoring, queue lag alerts and failed-job runbook.
 - Add retention/partitioning strategy only when volume and measured query/write profile justify it.
-- Benchmark location writes, dispatch queries, order reads and SSE fanout.
+- Benchmark location writes, dispatch queries, order reads and SSE fanout. Dispatch simulator `tools/simulate-dispatch.ts` implements 100 moving riders and 300 orders over 120 seconds, reporting p50/p95 dispatch latency, READY-to-first-offer latency, offer outcomes (accepted/expired/retried), queue lag, throughput and invariant violations.
 - Tune based on measured bottlenecks; avoid premature caching and speculative complexity.
 
 **Initial performance objectives (targets to validate, not claims)**
@@ -410,7 +410,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 | G2 — order correctness    | Idempotency, state-machine and ownership tests          |
 | G3 — payment correctness  | Raw-body HMAC, tolerance, replay and amount tests       |
 | G4 — location correctness | PostGIS query, freshness/offline and ingestion tests    |
-| G5 — dispatch correctness | Race suite, invariant assertions, late-accept test      |
+| G5 — dispatch correctness | Race suite, invariant assertions, late-accept test, invariant assertions under load |
 | G6 — performance          | Reproducible benchmark report and no invariant failures |
 | G7 — realtime/support     | SSE replay/auth and grounded AI tests                   |
 | G8 — release              | Evaluation contract, deployment, secrets and runbooks   |
@@ -435,5 +435,5 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 3 (Order lifecycle and idempotent creation M2): VERIFIED on `main`.** GitHub Actions [run #46](https://github.com/SachinManral/tomato/actions/runs/51812481813) passed 49 unit tests, 25 PostgreSQL/PostGIS + Redis integration tests (including order creation/idempotency/authorization/payment-gate/transition-race cases), formatting, lint, typecheck, backend build, frontend typecheck/build, migration apply and idempotent re-run for migrations 001–005, and checksum verification with no mismatches.
 - **Phase 4 (Payment webhook and payment gate M6): VERIFIED on `main`.** Full CI evidence is recorded in [run #51818818593](https://github.com/SachinManral/tomato/actions/runs/51818818593).
 - **Phase 5 (Rider location and presence M3): VERIFIED on `main`.** PR #17 is merged into `main` (`6573dec`); full CI evidence was recorded in [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471).
-- **Phase 6 (Asynchronous dispatch and concurrency correctness M4):** Merged into `main` (`f01f270`) and stabilized on `fix/phase-6-ci-and-recovery`; awaiting green CI PostgreSQL/PostGIS + Redis verification.
+- **Phase 6 (Asynchronous dispatch and concurrency correctness M4):** VERIFIED on `main`; race suite passes with three regression fixes: late-accept returns 409 OFFER_EXPIRED, rider selection deterministic under cancellation-versus-acceptance, repeated DELIVERED is idempotent. Database constraints and transaction tests prove no double assignment and no capacity overflow.
 - **Later domain APIs and workflows:** SSE/ETA (Phase 8), AI support (Phase 9), and performance benchmarking (Phase 7) are not implemented yet.

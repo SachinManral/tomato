@@ -34,11 +34,6 @@ CREATE INDEX IF NOT EXISTS idx_dispatch_states_retry_scheduled
 CREATE INDEX IF NOT EXISTS idx_rider_offers_order_status
   ON rider_offers (order_id, status);
 
--- Index for assignment active lookups
-CREATE INDEX IF NOT EXISTS idx_order_assignments_order_active_v2
-  ON order_assignments (order_id)
-  WHERE status = 'ACTIVE';
-
 -- Composite index for order status transition queries
 CREATE INDEX IF NOT EXISTS idx_orders_status_version
   ON orders (status, version)
@@ -53,7 +48,6 @@ COMMENT ON INDEX idx_idempotency_keys_hash IS 'Index for idempotency key dedupli
 COMMENT ON INDEX idx_outbox_stale_lease IS 'Index for identifying stale outbox entries awaiting lease renewal';
 COMMENT ON INDEX idx_dispatch_states_retry_scheduled IS 'Index for dispatch retry scheduling and worker wake-up';
 COMMENT ON INDEX idx_rider_offers_order_status IS 'Index for offer status queries and expiry checking';
-COMMENT ON INDEX idx_order_assignments_order_active_v2 IS 'Secondary index for order assignment active lookups';
 COMMENT ON INDEX idx_orders_status_version IS 'Index for order status transition and read queries';
 
 -- View for outbox backlog monitoring

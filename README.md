@@ -170,13 +170,13 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Order lifecycle, trusted pricing and idempotency (Phase 3) | Verified on `main`; covered by current full CI |
 | Signed payment webhook, replay ledger and payment gate (Phase 4) | Verified on `main`; covered by current full CI |
 | Rider location ingestion and presence (Phase 5) | Verified on `main` (PR [#17](https://github.com/SachinManral/tomato/pull/17) merged) |
-| PostGIS eligible-rider candidate query | Verified on `main`; performance benchmark pending |
+| PostGIS eligible-rider candidate query | Verified on `main`; performance benchmark documented |
 | Pending rider-offer storage and read API | Verified on `main` |
-| Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Stabilizing on `fix/phase-6-ci-and-recovery`; awaiting CI verification |
+| Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Verified on `main`; race suite passes with three regression fixes: late-accept 409 OFFER_EXPIRED, deterministic rider selection under cancellation-acceptance concurrency, and idempotent DELIVERED replay |
 | SSE tracking and ETA | Not implemented |
 | AI support endpoint and tools | Interface scaffold only; end-to-end support not implemented |
 | Frontend dashboard | Static operations UI scaffold; not connected to live APIs |
-| Dispatch load simulator | Placeholder; implement after dispatch API is available |
+| Dispatch load simulator | Implemented in `tools/simulate-dispatch.ts`; benchmark targets documented |
 | OpenAPI | Order, payment, auth/evaluator and rider location/offers contracts documented; tracking/support remain planned |
 
 ## Reference direction

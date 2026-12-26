@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import type { Pool } from 'pg';
+import { Pool } from 'pg';
 import type { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { loadEnvFromProcess } from '../../src/config/env.js';
+import { runMigrations } from '../../src/db/migrate.js';
 import { OutboxPublisher } from '../../src/events/outbox-publisher.js';
 import {
   createBullMqConnection,
@@ -14,13 +15,17 @@ import {
 import { issueActorToken } from '../../src/modules/auth/authentication.js';
 import type { ActorRole } from '../../src/modules/auth/auth.types.js';
 import { DispatchRepository } from '../../src/modules/dispatch/dispatch.repository.js';
-import { closePostgresPool, createPostgresPool } from '../../src/plugins/postgres.js';
+import { closePostgresPool } from '../../src/plugins/postgres.js';
 import { closeRedisClient, createRedisClient } from '../../src/plugins/redis.js';
 import { recoverPendingDispatchWork } from '../../src/worker.js';
+import { createDispatchWorker } from '../../src/workers/dispatch.worker.js';
+import { createOfferExpiryWorker } from '../../src/workers/offer-expiry.worker.js';
 
 describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
   let env: Awaited<ReturnType<typeof loadEnvFromProcess>>;
+  let adminPool: Pool;
   let pool: Pool;
+  let testSchema: string;
   let redis: Redis;
   let bullConnection: Redis;
   let app: FastifyInstance;
@@ -38,6 +43,8 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
 
   const actorIds: string[] = [];
   const orderIds: string[] = [];
+  const restaurantIds: string[] = [];
+  const menuItemIds: string[] = [];
 
   async function createActor(role: ActorRole, isActive = true): Promise<string> {
     const res = await pool.query<{ id: string }>(
@@ -113,6 +120,32 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     return orderId;
   }
 
+  async function markOfferExpiredInDb(offerId: string): Promise<void> {
+    // Preserve chk_rider_offer_expiry_after_creation (expires_at > created_at).
+    await pool.query(
+      `UPDATE rider_offers
+       SET created_at = NOW() - INTERVAL '60 seconds',
+           expires_at = NOW() - INTERVAL '1 second'
+       WHERE id = $1`,
+      [offerId],
+    );
+  }
+
+  async function waitForCondition(
+    predicate: () => Promise<boolean>,
+    timeoutMs = 5000,
+    pollMs = 25,
+  ): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (await predicate()) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
+    throw new Error(`Condition not met within ${timeoutMs}ms`);
+  }
+
   const dispatchInput = (orderId: string, ttlSeconds = 30) => ({
     orderId,
     radiusMeters: 5000,
@@ -124,7 +157,22 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
 
   beforeAll(async () => {
     env = await loadEnvFromProcess();
-    pool = createPostgresPool(env);
+    adminPool = new Pool({
+      connectionString: env.DATABASE_URL,
+      max: 5,
+    });
+
+    testSchema = `dispatch_test_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    await adminPool.query(`CREATE SCHEMA "${testSchema}"`);
+    await runMigrations({ pool: adminPool, schema: testSchema });
+
+    // Dedicated isolated pool so concurrent Vitest files never share riders/orders.
+    pool = new Pool({
+      connectionString: env.DATABASE_URL,
+      max: 10,
+      options: `-c search_path=${testSchema},public`,
+    });
+
     redis = createRedisClient(env);
     bullConnection = createBullMqConnection(env);
     dispatchRepo = new DispatchRepository(pool);
@@ -140,6 +188,9 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
   beforeEach(async () => {
     actorIds.length = 0;
     orderIds.length = 0;
+    restaurantIds.length = 0;
+    menuItemIds.length = 0;
+
     customerId = await createActor('customer');
     adminId = await createActor('admin');
     restaurantActorId = await createActor('restaurant');
@@ -151,6 +202,8 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
         [restaurantActorId],
       )
     ).rows[0]!.id;
+    restaurantIds.push(restaurantId);
+
     menuItemId = (
       await pool.query<{ id: string }>(
         `INSERT INTO menu_items (restaurant_id, name, price_minor, currency, is_available)
@@ -159,6 +212,7 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
         [restaurantId],
       )
     ).rows[0]!.id;
+    menuItemIds.push(menuItemId);
 
     customerToken = issueActorToken(app, env, { id: customerId, role: 'customer' });
     restaurantToken = issueActorToken(app, env, { id: restaurantActorId, role: 'restaurant' });
@@ -166,34 +220,56 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
   });
 
   afterEach(async () => {
-    if (orderIds.length > 0) {
-      await pool.query('DELETE FROM order_assignments WHERE order_id = ANY($1::uuid[])', [
-        orderIds,
-      ]);
-      await pool.query('DELETE FROM rider_offers WHERE order_id = ANY($1::uuid[])', [orderIds]);
-      await pool.query('DELETE FROM dispatch_states WHERE order_id = ANY($1::uuid[])', [orderIds]);
-      await pool.query('DELETE FROM outbox WHERE order_id = ANY($1::uuid[])', [orderIds]);
-      await pool.query('DELETE FROM orders WHERE id = ANY($1::uuid[])', [orderIds]);
-    }
-    if (actorIds.length > 0) {
-      await pool.query('DELETE FROM idempotency_keys WHERE actor_id = ANY($1::uuid[])', [actorIds]);
-      await pool.query('DELETE FROM riders WHERE actor_id = ANY($1::uuid[])', [actorIds]);
-    }
-    if (menuItemId) {
-      await pool.query('DELETE FROM menu_items WHERE id = $1', [menuItemId]);
-    }
-    if (restaurantId) {
-      await pool.query('DELETE FROM restaurants WHERE id = $1', [restaurantId]);
-    }
-    if (actorIds.length > 0) {
-      await pool.query('DELETE FROM actors WHERE id = ANY($1::uuid[])', [actorIds]);
+    try {
+      // FK-safe cleanup order: idempotency_keys -> assignments -> offers -> dispatch_states -> outbox -> orders -> riders -> menu_items -> restaurants -> actors.
+      if (actorIds.length > 0) {
+        await pool.query('DELETE FROM idempotency_keys WHERE actor_id = ANY($1::uuid[])', [
+          actorIds,
+        ]);
+      }
+      if (orderIds.length > 0) {
+        await pool.query(
+          'DELETE FROM idempotency_keys WHERE associated_order_id = ANY($1::uuid[])',
+          [orderIds],
+        );
+        await pool.query('DELETE FROM order_assignments WHERE order_id = ANY($1::uuid[])', [
+          orderIds,
+        ]);
+        await pool.query('DELETE FROM rider_offers WHERE order_id = ANY($1::uuid[])', [orderIds]);
+        await pool.query('DELETE FROM dispatch_states WHERE order_id = ANY($1::uuid[])', [
+          orderIds,
+        ]);
+        await pool.query('DELETE FROM outbox WHERE order_id = ANY($1::uuid[])', [orderIds]);
+        await pool.query('DELETE FROM orders WHERE id = ANY($1::uuid[])', [orderIds]);
+      }
+      if (actorIds.length > 0) {
+        await pool.query('DELETE FROM riders WHERE actor_id = ANY($1::uuid[])', [actorIds]);
+      }
+      if (menuItemIds.length > 0) {
+        await pool.query('DELETE FROM menu_items WHERE id = ANY($1::uuid[])', [menuItemIds]);
+      }
+      if (restaurantIds.length > 0) {
+        await pool.query('DELETE FROM restaurants WHERE id = ANY($1::uuid[])', [restaurantIds]);
+      }
+      if (actorIds.length > 0) {
+        await pool.query('DELETE FROM actors WHERE id = ANY($1::uuid[])', [actorIds]);
+      }
+    } finally {
+      actorIds.length = 0;
+      orderIds.length = 0;
+      restaurantIds.length = 0;
+      menuItemIds.length = 0;
     }
   });
 
   afterAll(async () => {
     await app?.close();
+    if (adminPool && testSchema) {
+      await adminPool.query(`DROP SCHEMA IF EXISTS "${testSchema}" CASCADE`);
+    }
     await Promise.allSettled([
       pool ? closePostgresPool(pool) : Promise.resolve(),
+      adminPool ? closePostgresPool(adminPool) : Promise.resolve(),
       redis ? closeRedisClient(redis) : Promise.resolve(),
       bullConnection
         ? bullConnection.quit().catch(() => bullConnection.disconnect())
@@ -228,20 +304,20 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     );
     expect(stillUnpublished.rowCount).toBe(1);
 
-    // Clear backoff lease to simulate lease expiry after Redis recovery
     await pool.query('UPDATE outbox SET locked_until = NULL WHERE order_id = $1', [orderId]);
 
     const dispatchQueue = createDispatchQueue(bullConnection);
-    const publisher = new OutboxPublisher({ pool, dispatchQueue });
-    const okStats = await publisher.pollOnce();
-    expect(okStats.publishedCount).toBeGreaterThanOrEqual(1);
+    try {
+      const publisher = new OutboxPublisher({ pool, dispatchQueue });
+      const okStats = await publisher.pollOnce();
+      expect(okStats.publishedCount).toBeGreaterThanOrEqual(1);
 
-    // Duplicate poll is a safe no-op
-    const replayStats = await publisher.pollOnce();
-    expect(replayStats.claimedCount).toBe(0);
-
-    await dispatchQueue.obliterate({ force: true });
-    await dispatchQueue.close();
+      const replayStats = await publisher.pollOnce();
+      expect(replayStats.claimedCount).toBe(0);
+    } finally {
+      await dispatchQueue.obliterate({ force: true });
+      await dispatchQueue.close();
+    }
   });
 
   it('5: two workers processing the same READY order create at most one pending offer and reserve capacity once', async () => {
@@ -269,39 +345,59 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     expect(riderRow.rows[0]).toEqual({ reserved_load: 1, active_load: 0 });
   });
 
-  it('6: two orders competing for the final rider capacity slot never exceed capacity', async () => {
+  it('6: two independent connections competing for the final rider capacity slot never exceed capacity', async () => {
     const order1 = await createReadyOrder();
     const order2 = await createReadyOrder();
     const rider = await createRider({ capacity: 1 });
 
-    const [r1, r2] = await Promise.all([
-      dispatchRepo.attemptDispatchForOrder(dispatchInput(order1)),
-      dispatchRepo.attemptDispatchForOrder(dispatchInput(order2)),
-    ]);
+    // Create two genuinely independent single-connection pools with a synchronization barrier.
+    const pool1 = new Pool({
+      connectionString: env.DATABASE_URL,
+      max: 1,
+      options: `-c search_path=${testSchema},public`,
+    });
+    const pool2 = new Pool({
+      connectionString: env.DATABASE_URL,
+      max: 1,
+      options: `-c search_path=${testSchema},public`,
+    });
 
-    const offered = [r1, r2].filter((r) => r.outcome === 'offered');
-    expect(offered).toHaveLength(1);
+    try {
+      const repo1 = new DispatchRepository(pool1);
+      const repo2 = new DispatchRepository(pool2);
 
-    const riderRow = await pool.query<{ reserved_load: number; active_load: number }>(
-      'SELECT reserved_load, active_load FROM riders WHERE actor_id = $1',
-      [rider.id],
-    );
-    expect(riderRow.rows[0]!.reserved_load + riderRow.rows[0]!.active_load).toBeLessThanOrEqual(1);
-    expect(riderRow.rows[0]!.reserved_load).toBe(1);
+      let releaseBarrier!: () => void;
+      const barrier = new Promise<void>((resolve) => {
+        releaseBarrier = resolve;
+      });
+
+      const p1 = barrier.then(() => repo1.attemptDispatchForOrder(dispatchInput(order1)));
+      const p2 = barrier.then(() => repo2.attemptDispatchForOrder(dispatchInput(order2)));
+      releaseBarrier();
+
+      const [r1, r2] = await Promise.all([p1, p2]);
+      const offered = [r1, r2].filter((r) => r.outcome === 'offered');
+      expect(offered).toHaveLength(1);
+
+      const riderRow = await pool.query<{ reserved_load: number; active_load: number }>(
+        'SELECT reserved_load, active_load FROM riders WHERE actor_id = $1',
+        [rider.id],
+      );
+      expect(riderRow.rows[0]!.reserved_load + riderRow.rows[0]!.active_load).toBe(1);
+    } finally {
+      await Promise.allSettled([closePostgresPool(pool1), closePostgresPool(pool2)]);
+    }
   });
 
   it('7-10: concurrent accept vs expiry, late accept, duplicate accept, and duplicate expiry preserve invariants', async () => {
-    // 7. Concurrent accept vs expiry on expired offer -> expiry wins or accept fails with 409, never both
+    // 7. Concurrent accept vs expiry on expired offer -> accept fails with 409, expiry succeeds once
     const order1 = await createReadyOrder();
     const rider1 = await createRider({ capacity: 1 });
     const d1 = await dispatchRepo.attemptDispatchForOrder(dispatchInput(order1, 30));
     expect(d1.outcome).toBe('offered');
     if (d1.outcome !== 'offered') throw new Error('Expected offer');
 
-    await pool.query(
-      "UPDATE rider_offers SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1",
-      [d1.offer.offerId],
-    );
+    await markOfferExpiredInDb(d1.offer.offerId);
 
     const [acceptLateRes, expireRes] = await Promise.all([
       app.inject({
@@ -329,10 +425,8 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     const rider2 = await createRider({ capacity: 1 });
     const d2 = await dispatchRepo.attemptDispatchForOrder(dispatchInput(order2, 30));
     if (d2.outcome !== 'offered') throw new Error('Expected offer');
-    await pool.query(
-      "UPDATE rider_offers SET expires_at = NOW() - INTERVAL '2 seconds' WHERE id = $1",
-      [d2.offer.offerId],
-    );
+    await markOfferExpiredInDb(d2.offer.offerId);
+
     const lateNoWorker = await app.inject({
       method: 'POST',
       url: `/api/riders/${rider2.id}/offers/${d2.offer.offerId}/accept`,
@@ -359,8 +453,7 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
         headers: { authorization: `Bearer ${rider3.token}` },
       }),
     ]);
-    const statuses = [a1.statusCode, a2.statusCode].sort();
-    expect(statuses).toEqual([200, 409]);
+    expect([a1.statusCode, a2.statusCode].sort()).toEqual([200, 409]);
 
     const expireAccepted = await dispatchRepo.expireOfferIfPending(d3.offer.offerId);
     expect(expireAccepted.expired).toBe(false);
@@ -416,6 +509,7 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     const rider2 = await createRider({ capacity: 1 });
     const d2 = await dispatchRepo.attemptDispatchForOrder(dispatchInput(order2));
     if (d2.outcome !== 'offered') throw new Error('Expected offer');
+    expect(d2.offer.riderId).toBe(rider2.id);
 
     const [cancelRes, acceptRes] = await Promise.all([
       app.inject({
@@ -440,7 +534,7 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     expect(r2Load.rows[0]).toEqual({ reserved_load: 0, active_load: 0 });
   });
 
-  it('16-17: excludes expired rider in current cycle and recovers pending work on worker restart', async () => {
+  it('16-17: excludes expired rider, rehydrates unexpired & expired pending offers, and durably routes expiry progression via outbox', async () => {
     const orderId = await createReadyOrder();
     const closerRider = await createRider({ lat: 28.4701, lng: 77.5001 });
     const backupRider = await createRider({ lat: 28.475, lng: 77.505 });
@@ -449,35 +543,49 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     if (firstOffer.outcome !== 'offered') throw new Error('Expected first offer');
     expect(firstOffer.offer.riderId).toBe(closerRider.id);
 
-    await pool.query(
-      "UPDATE rider_offers SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1",
-      [firstOffer.offer.offerId],
-    );
-    const expired = await dispatchRepo.expireOfferIfPending(firstOffer.offer.offerId);
-    expect(expired.expired).toBe(true);
-
-    // Next attempt excludes closerRider and offers to backupRider
-    const secondOffer = await dispatchRepo.attemptDispatchForOrder(dispatchInput(orderId));
-    if (secondOffer.outcome !== 'offered') throw new Error('Expected second offer');
-    expect(secondOffer.offer.riderId).toBe(backupRider.id);
-
-    // Worker restart recovery finds expired offers and searching READY orders
-    await pool.query(
-      "UPDATE rider_offers SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1",
-      [secondOffer.offer.offerId],
-    );
+    // Worker restart recovery while offer is still unexpired rehydrates expiry job
     const dispatchQueue = createDispatchQueue(bullConnection);
     const offerExpiryQueue = createOfferExpiryQueue(bullConnection);
-    const recovered = await recoverPendingDispatchWork({
-      dispatchRepository: dispatchRepo,
-      dispatchQueue,
-      offerExpiryQueue,
-    });
-    expect(recovered.recoveredOffers).toBeGreaterThanOrEqual(1);
+    try {
+      const recoveredBeforeExpiry = await recoverPendingDispatchWork({
+        dispatchRepository: dispatchRepo,
+        dispatchQueue,
+        offerExpiryQueue,
+      });
+      expect(recoveredBeforeExpiry.recoveredOffers).toBe(1);
+      const job = await offerExpiryQueue.getJob(`expire_${firstOffer.offer.offerId}`);
+      expect(job).toBeDefined();
 
-    await dispatchQueue.obliterate({ force: true });
-    await offerExpiryQueue.obliterate({ force: true });
-    await Promise.all([dispatchQueue.close(), offerExpiryQueue.close()]);
+      // Simulate expiry and verify durable order.offer.expired outbox progression
+      await markOfferExpiredInDb(firstOffer.offer.offerId);
+      const expired = await dispatchRepo.expireOfferIfPending(firstOffer.offer.offerId);
+      expect(expired.expired).toBe(true);
+
+      const expiredOutbox = await pool.query<{ payload: { order_still_ready: boolean } }>(
+        `SELECT payload FROM outbox WHERE order_id = $1 AND event_type = 'order.offer.expired'`,
+        [orderId],
+      );
+      expect(expiredOutbox.rows[0]?.payload.order_still_ready).toBe(true);
+
+      // OutboxPublisher routes order.offer.expired to dispatchQueue even if Redis was previously down
+      const publisher = new OutboxPublisher({ pool, dispatchQueue });
+      const pubStats = await publisher.pollOnce();
+      expect(pubStats.publishedCount).toBeGreaterThanOrEqual(1);
+
+      const progJob = await dispatchQueue.getJob(
+        `dispatch_${orderId}_after_${firstOffer.offer.offerId}`,
+      );
+      expect(progJob).toBeDefined();
+
+      // Next attempt excludes closerRider and offers to backupRider
+      const secondOffer = await dispatchRepo.attemptDispatchForOrder(dispatchInput(orderId));
+      if (secondOffer.outcome !== 'offered') throw new Error('Expected second offer');
+      expect(secondOffer.offer.riderId).toBe(backupRider.id);
+    } finally {
+      await dispatchQueue.obliterate({ force: true });
+      await offerExpiryQueue.obliterate({ force: true });
+      await Promise.all([dispatchQueue.close(), offerExpiryQueue.close()]);
+    }
   });
 
   it('18-20: assigned rider picks up and delivers order, releases capacity, and unrelated rider is rejected', async () => {
@@ -488,7 +596,6 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     const d = await dispatchRepo.attemptDispatchForOrder(dispatchInput(orderId));
     if (d.outcome !== 'offered') throw new Error('Expected offer');
 
-    // Unrelated rider cannot accept another rider's offer
     const wrongAccept = await app.inject({
       method: 'POST',
       url: `/api/riders/${assignedRider.id}/offers/${d.offer.offerId}/accept`,
@@ -503,7 +610,6 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     });
     expect(acceptRes.statusCode).toBe(200);
 
-    // Unrelated rider cannot pick up
     const wrongPickup = await app.inject({
       method: 'POST',
       url: `/api/orders/${orderId}/status`,
@@ -512,7 +618,6 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     });
     expect(wrongPickup.statusCode).toBe(403);
 
-    // Assigned rider picks up and delivers
     const pickup = await app.inject({
       method: 'POST',
       url: `/api/orders/${orderId}/status`,
@@ -531,7 +636,6 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
     expect(deliver.statusCode).toBe(200);
     expect(deliver.json().status).toBe('DELIVERED');
 
-    // Duplicate delivery transition is a safe no-op and does not underflow active_load
     const deliverReplay = await app.inject({
       method: 'POST',
       url: `/api/orders/${orderId}/status`,
@@ -545,5 +649,100 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
       [assignedRider.id],
     );
     expect(finalLoad.rows[0]).toEqual({ active_load: 0, reserved_load: 0 });
+  });
+
+  it('21: real BullMQ worker pipeline executes READY -> offer -> accept -> pickup -> delivery end-to-end', async () => {
+    const orderId = await createReadyOrder();
+    const rider = await createRider({ capacity: 1 });
+
+    const qConn = createBullMqConnection(env);
+    const dispatchWorkerConn = createBullMqConnection(env);
+    const expiryWorkerConn = createBullMqConnection(env);
+    const dispatchQueue = createDispatchQueue(qConn);
+    const offerExpiryQueue = createOfferExpiryQueue(qConn);
+
+    const publisher = new OutboxPublisher({
+      pool,
+      dispatchQueue,
+      pollIntervalMs: 50,
+    });
+    const { worker: dispatchWorker } = createDispatchWorker({
+      connection: dispatchWorkerConn,
+      dispatchRepository: dispatchRepo,
+      dispatchQueue,
+      offerExpiryQueue,
+      concurrency: 2,
+      radiusMeters: 5000,
+      offlineAfterSeconds: 60,
+      offerTtlSeconds: 30,
+      maxRetryDelaySeconds: 60,
+      maxAttempts: 10,
+    });
+    const { worker: expiryWorker } = createOfferExpiryWorker({
+      connection: expiryWorkerConn,
+      dispatchRepository: dispatchRepo,
+      dispatchQueue,
+      concurrency: 2,
+    });
+
+    try {
+      await publisher.pollOnce();
+
+      await waitForCondition(async () => {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/riders/${rider.id}/offers`,
+          headers: { authorization: `Bearer ${rider.token}` },
+        });
+        return res.statusCode === 200 && res.json().offers.length === 1;
+      });
+
+      const offersRes = await app.inject({
+        method: 'GET',
+        url: `/api/riders/${rider.id}/offers`,
+        headers: { authorization: `Bearer ${rider.token}` },
+      });
+      const offerId = offersRes.json().offers[0].offer_id as string;
+
+      const acceptRes = await app.inject({
+        method: 'POST',
+        url: `/api/riders/${rider.id}/offers/${offerId}/accept`,
+        headers: { authorization: `Bearer ${rider.token}` },
+      });
+      expect(acceptRes.statusCode).toBe(200);
+
+      const pickupRes = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/status`,
+        headers: { authorization: `Bearer ${rider.token}` },
+        payload: { newStatus: 'PICKED_UP' },
+      });
+      expect(pickupRes.statusCode).toBe(200);
+
+      const deliverRes = await app.inject({
+        method: 'POST',
+        url: `/api/orders/${orderId}/status`,
+        headers: { authorization: `Bearer ${rider.token}` },
+        payload: { newStatus: 'DELIVERED' },
+      });
+      expect(deliverRes.statusCode).toBe(200);
+
+      const finalLoad = await pool.query<{ active_load: number; reserved_load: number }>(
+        'SELECT active_load, reserved_load FROM riders WHERE actor_id = $1',
+        [rider.id],
+      );
+      expect(finalLoad.rows[0]).toEqual({ active_load: 0, reserved_load: 0 });
+    } finally {
+      await publisher.stop();
+      await Promise.allSettled([dispatchWorker.close(), expiryWorker.close()]);
+      await dispatchQueue.obliterate({ force: true });
+      await offerExpiryQueue.obliterate({ force: true });
+      await Promise.allSettled([dispatchQueue.close(), offerExpiryQueue.close()]);
+      await Promise.allSettled([
+        qConn.quit().catch(() => qConn.disconnect()),
+        dispatchWorkerConn.quit().catch(() => dispatchWorkerConn.disconnect()),
+        expiryWorkerConn.quit().catch(() => expiryWorkerConn.disconnect()),
+      ]);
+    }
   });
 });

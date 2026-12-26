@@ -180,6 +180,47 @@ export class OutboxPublisher {
           jobId: `dispatch_${sanitizeJobIdPart(orderId)}_v${sanitizeJobIdPart(version)}`,
         },
       );
+      return;
+    }
+
+    if (row.event_type === 'order.offer.expired') {
+      if (row.payload['order_still_ready'] === true) {
+        const orderId =
+          typeof row.payload['order_id'] === 'string'
+            ? row.payload['order_id']
+            : (row.order_id ?? row.aggregate_id);
+        const offerId =
+          typeof row.payload['offer_id'] === 'string' ? row.payload['offer_id'] : row.id;
+
+        await this.options.dispatchQueue.add(
+          'dispatch-order',
+          {
+            orderId,
+            source: 'expiry_progression',
+            outboxId: row.id,
+          },
+          {
+            jobId: `dispatch_${sanitizeJobIdPart(orderId)}_after_${sanitizeJobIdPart(offerId)}`,
+          },
+        );
+      }
+      return;
+    }
+
+    const handledAuditEvents = new Set([
+      'order.created',
+      'order.status.transition',
+      'order.assigned',
+      'payment.succeeded',
+      'payment.failed',
+      'payment.refunded',
+    ]);
+
+    if (!handledAuditEvents.has(row.event_type)) {
+      this.options.logger?.warn(
+        { outbox_id: row.id, event_type: row.event_type },
+        'Unhandled outbox event type acknowledged without queue routing',
+      );
     }
   }
 

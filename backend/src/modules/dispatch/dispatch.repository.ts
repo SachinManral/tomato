@@ -175,6 +175,7 @@ export class DispatchRepository {
           pendingOffer.id,
           pendingOffer.rider_actor_id,
           order.id,
+          false,
         );
       }
 
@@ -586,31 +587,50 @@ export class DispatchRepository {
         return { expired: false, reason: 'not_yet_expired', orderId: found.order_id };
       }
 
-      await this.expireLockedOffer(client, offer.id, found.rider_actor_id, found.order_id);
+      const orderStillReady = order?.status === 'READY';
+      await this.expireLockedOffer(
+        client,
+        offer.id,
+        found.rider_actor_id,
+        found.order_id,
+        orderStillReady,
+      );
 
       return {
         expired: true,
         orderId: found.order_id,
         riderId: found.rider_actor_id,
-        orderStillReady: order?.status === 'READY',
+        orderStillReady,
       };
     });
   }
 
   async findRecoverableWork(): Promise<{
     readyOrderIdsWithoutOffer: string[];
-    expiredPendingOffers: Array<{ offerId: string; orderId: string; riderId: string }>;
+    pendingOffers: Array<{
+      offerId: string;
+      orderId: string;
+      riderId: string;
+      expiresAt: Date;
+      remainingDelayMs: number;
+    }>;
   }> {
-    const expiredOffersResult = await this.pool.query<{
+    const pendingOffersResult = await this.pool.query<{
       offer_id: string;
       order_id: string;
       rider_actor_id: string;
+      expires_at: Date;
+      remaining_delay_ms: number;
     }>(
-      `SELECT id AS offer_id, order_id, rider_actor_id
+      `SELECT id AS offer_id,
+              order_id,
+              rider_actor_id,
+              expires_at,
+              GREATEST(0, ROUND(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS remaining_delay_ms
        FROM rider_offers
-       WHERE status = 'PENDING' AND expires_at <= NOW()
+       WHERE status = 'PENDING'
        ORDER BY expires_at ASC
-       LIMIT 100`,
+       LIMIT 200`,
     );
 
     const readyOrdersResult = await this.pool.query<{ id: string }>(
@@ -633,10 +653,12 @@ export class DispatchRepository {
 
     return {
       readyOrderIdsWithoutOffer: readyOrdersResult.rows.map((r) => r.id),
-      expiredPendingOffers: expiredOffersResult.rows.map((r) => ({
+      pendingOffers: pendingOffersResult.rows.map((r) => ({
         offerId: r.offer_id,
         orderId: r.order_id,
         riderId: r.rider_actor_id,
+        expiresAt: r.expires_at,
+        remainingDelayMs: Math.max(0, Number(r.remaining_delay_ms)),
       })),
     };
   }
@@ -646,6 +668,7 @@ export class DispatchRepository {
     offerId: string,
     riderActorId: string,
     orderId: string,
+    orderStillReady: boolean,
   ): Promise<void> {
     await client.query(`SELECT actor_id FROM riders WHERE actor_id = $1 FOR UPDATE`, [
       riderActorId,
@@ -707,6 +730,7 @@ export class DispatchRepository {
           order_id: orderId,
           offer_id: offerId,
           rider_id: riderActorId,
+          order_still_ready: orderStillReady,
         }),
       ],
     );

@@ -34,14 +34,15 @@ describe('Phase 1B.1 core domain schema integration', () => {
       '005',
       '006',
       '007',
+      '008',
     ]);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyAppliedCount).toBe(7);
+    expect(second.alreadyAppliedCount).toBe(8);
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
-    expect(verified.applied).toHaveLength(7);
+    expect(verified.applied).toHaveLength(8);
     expect(verified.applied.map((m) => m.version)).toEqual([
       '001',
       '002',
@@ -50,6 +51,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
       '005',
       '006',
       '007',
+      '008',
     ]);
 
     const tablesResult = await pool.query<{ tablename: string }>(
@@ -58,8 +60,10 @@ describe('Phase 1B.1 core domain schema integration', () => {
     );
     expect(tablesResult.rows.map((r) => r.tablename)).toEqual([
       'actors',
+      'dispatch_states',
       'idempotency_keys',
       'menu_items',
+      'order_assignments',
       'order_events',
       'order_items',
       'orders',
@@ -71,6 +75,22 @@ describe('Phase 1B.1 core domain schema integration', () => {
       'riders',
       'schema_migrations',
     ]);
+
+    const columnsResult = await pool.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = $1
+         AND (
+           (table_name = 'rider_offers' AND column_name = 'dispatch_cycle')
+           OR (table_name = 'outbox' AND column_name IN ('locked_until', 'publish_attempts', 'last_error'))
+         )`,
+      [testSchema],
+    );
+    const colKeys = new Set(columnsResult.rows.map((r) => `${r.table_name}.${r.column_name}`));
+    expect(colKeys.has('rider_offers.dispatch_cycle')).toBe(true);
+    expect(colKeys.has('outbox.locked_until')).toBe(true);
+    expect(colKeys.has('outbox.publish_attempts')).toBe(true);
+    expect(colKeys.has('outbox.last_error')).toBe(true);
 
     const indexesResult = await pool.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes WHERE schemaname = $1`,
@@ -85,6 +105,10 @@ describe('Phase 1B.1 core domain schema integration', () => {
     expect(indexNames.has('uq_rider_offers_order_pending')).toBe(true);
     expect(indexNames.has('idx_rider_offers_rider_pending')).toBe(true);
     expect(indexNames.has('idx_menu_items_restaurant_available')).toBe(true);
+    expect(indexNames.has('uq_order_assignments_order_active')).toBe(true);
+    expect(indexNames.has('idx_order_assignments_rider_active')).toBe(true);
+    expect(indexNames.has('idx_dispatch_states_retry')).toBe(true);
+    expect(indexNames.has('idx_outbox_claimable')).toBe(true);
   });
 
   it('enforces actor types, profile matching, rider capacity invariants, and catalog constraints', async () => {

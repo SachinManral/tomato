@@ -43,10 +43,19 @@ export async function recoverPendingDispatchWork(options: {
 }): Promise<{ recoveredOrders: number; recoveredOffers: number }> {
   const work = await options.dispatchRepository.findRecoverableWork();
 
-  for (const expired of work.expiredPendingOffers) {
-    await options.offerExpiryQueue.add('expire-offer', expired, {
-      jobId: `expire_${sanitizeJobIdPart(expired.offerId)}`,
-    });
+  for (const pending of work.pendingOffers) {
+    await options.offerExpiryQueue.add(
+      'expire-offer',
+      {
+        offerId: pending.offerId,
+        orderId: pending.orderId,
+        riderId: pending.riderId,
+      },
+      {
+        delay: Math.max(0, pending.remainingDelayMs),
+        jobId: `expire_${sanitizeJobIdPart(pending.offerId)}`,
+      },
+    );
   }
 
   for (const orderId of work.readyOrderIdsWithoutOffer) {
@@ -59,7 +68,7 @@ export async function recoverPendingDispatchWork(options: {
 
   return {
     recoveredOrders: work.readyOrderIdsWithoutOffer.length,
-    recoveredOffers: work.expiredPendingOffers.length,
+    recoveredOffers: work.pendingOffers.length,
   };
 }
 

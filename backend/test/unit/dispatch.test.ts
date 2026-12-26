@@ -132,6 +132,65 @@ describe('OutboxPublisher unit', () => {
       'ECONNREFUSED',
     ]);
   });
+
+  it('routes order.offer.expired with order_still_ready=true to dispatchQueue with deterministic jobId', async () => {
+    const outboxId = '11111111-1111-4111-8111-111111111112';
+    const orderId = '22222222-2222-4222-8222-222222222223';
+    const offerId = '33333333-3333-4333-8333-333333333333';
+
+    const client = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('SELECT id')) return { rows: [{ id: outboxId }] };
+        if (sql.includes('UPDATE outbox')) {
+          return {
+            rows: [
+              {
+                id: outboxId,
+                order_id: orderId,
+                event_type: 'order.offer.expired',
+                aggregate_type: 'order',
+                aggregate_id: orderId,
+                payload: {
+                  order_id: orderId,
+                  offer_id: offerId,
+                  rider_id: '44444444-4444-4444-8444-444444444444',
+                  order_still_ready: true,
+                },
+                created_at: new Date(),
+                publish_attempts: 1,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    };
+
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('COUNT(*)')) {
+          return { rows: [{ pending_count: '0', oldest_age_ms: null }] };
+        }
+        return { rows: [] };
+      }),
+    };
+
+    const dispatchQueue = { add: vi.fn().mockResolvedValue({ id: 'job-exp-prog' }) };
+    const publisher = new OutboxPublisher({
+      pool: pool as never,
+      dispatchQueue: dispatchQueue as never,
+    });
+
+    const stats = await publisher.pollOnce();
+    expect(stats.publishedCount).toBe(1);
+    expect(dispatchQueue.add).toHaveBeenCalledWith(
+      'dispatch-order',
+      { orderId, source: 'expiry_progression', outboxId },
+      { jobId: `dispatch_${orderId}_after_${offerId}` },
+    );
+  });
 });
 
 describe('Dispatch and OfferExpiry worker handlers', () => {

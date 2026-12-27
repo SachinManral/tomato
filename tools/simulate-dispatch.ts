@@ -317,7 +317,7 @@ async function main(): Promise<void> {
         const dispatchLatency = offerEnd - offerStart;
 
         if (acceptRes.statusCode === 200) {
-          results.dispatchLatencies.push dispatchLatency;
+          results.dispatchLatencies.push(dispatchLatency);
           results.acceptedOffers += 1;
         } else if (acceptRes.statusCode === 409) {
           results.expiredOffers += 1;

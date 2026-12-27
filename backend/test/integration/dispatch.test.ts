@@ -156,7 +156,38 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
   });
 
   beforeAll(async () => {
-    env = await loadEnvFromProcess();
+    env = {
+      DATABASE_URL: process.env.DATABASE_URL,
+      DB_POOL_MAX: Number(process.env.DB_POOL_MAX) || 20,
+      DB_IDLE_TIMEOUT_MS: Number(process.env.DB_IDLE_TIMEOUT_MS) || 30000,
+      DB_CONNECT_TIMEOUT_MS: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 5000,
+      REDIS_URL: process.env.REDIS_URL,
+      REDIS_CONNECT_TIMEOUT_MS: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 5000,
+      REDIS_COMMAND_TIMEOUT_MS: Number(process.env.REDIS_COMMAND_TIMEOUT_MS) || 3000,
+      HEALTH_CHECK_TIMEOUT_MS: Number(process.env.HEALTH_CHECK_TIMEOUT_MS) || 2000,
+      SHUTDOWN_TIMEOUT_MS: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
+      JWT_SECRET: process.env.JWT_SECRET,
+      JWT_ISSUER: process.env.JWT_ISSUER || 'tomato-live',
+      JWT_AUDIENCE: process.env.JWT_AUDIENCE || 'tomato-live-api',
+      JWT_TOKEN_TTL_SECONDS: Number(process.env.JWT_TOKEN_TTL_SECONDS) || 3600,
+      PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET,
+      PAYMENT_WEBHOOK_TOLERANCE_SECONDS: Number(process.env.PAYMENT_WEBHOOK_TOLERANCE_SECONDS) || 300,
+      EVAL_ENABLED: process.env.EVAL_ENABLED === 'true',
+      EVAL_ALLOWED_IPS: process.env.EVAL_ALLOWED_IPS || '',
+      TRUST_REQUEST_ID_HEADER: process.env.TRUST_REQUEST_ID_HEADER === 'true',
+      DISPATCH_RADIUS_METERS: Number(process.env.DISPATCH_RADIUS_METERS) || 5000,
+      OFFER_TTL_SECONDS: Number(process.env.OFFER_TTL_SECONDS) || 30,
+      RIDER_OFFLINE_AFTER_SECONDS: Number(process.env.RIDER_OFFLINE_AFTER_SECONDS) || 60,
+      LOCATION_HISTORY_RETENTION_DAYS: Number(process.env.LOCATION_HISTORY_RETENTION_DAYS) || 7,
+      OUTBOX_POLL_INTERVAL_MS: Number(process.env.OUTBOX_POLL_INTERVAL_MS) || 500,
+      OUTBOX_BATCH_SIZE: Number(process.env.OUTBOX_BATCH_SIZE) || 50,
+      OUTBOX_CLAIM_LEASE_SECONDS: Number(process.env.OUTBOX_CLAIM_LEASE_SECONDS) || 30,
+      DISPATCH_WORKER_CONCURRENCY: Number(process.env.DISPATCH_WORKER_CONCURRENCY) || 10,
+      EXPIRY_WORKER_CONCURRENCY: Number(process.env.EXPIRY_WORKER_CONCURRENCY) || 10,
+      DISPATCH_MAX_RETRY_DELAY_SECONDS: Number(process.env.DISPATCH_MAX_RETRY_DELAY_SECONDS) || 60,
+      DISPATCH_MAX_ATTEMPTS: Number(process.env.DISPATCH_MAX_ATTEMPTS) || 20,
+      FRONTEND_ORIGIN: process.env.FRONTEND_ORIGIN || 'http://localhost:3000',
+    };
     adminPool = new Pool({
       connectionString: env.DATABASE_URL,
       max: 5,

@@ -57,10 +57,8 @@ COMMENT ON INDEX idx_orders_status_version IS 'Index for order status transition
 -- Accurate definitions:
 --   stale_leases: locked_until has expired (lease not renewed)
 --   active_leases: locked_until is still valid (lease yet to expire)
---   stale_with_retries: leases that have expired AND have had 3+ publish attempts
---   stale_long_pending: stale leases pending for more than 10 minutes
+--   pending_backlog: claimed leases older than 2x claim interval without publication
 --   total_published: events successfully published
---   oldest_stale_age_s: age of the oldest stale lease
 CREATE OR REPLACE VIEW vw_outbox_backlog AS
 SELECT
   COUNT(*) AS total_pending,

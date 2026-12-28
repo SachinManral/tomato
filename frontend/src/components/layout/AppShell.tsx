@@ -15,7 +15,6 @@ import {
   Package,
   Plug,
   Radio,
-  Settings2,
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -116,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div>
               <span className="eyebrow">DEVELOPMENT SESSION</span>
               <h2>Connect your API</h2>
-              <p>Credentials stay in memory and are cleared when this page is refreshed.</p>
+              <p>The backend currently accepts existing JWT bearer tokens. There is no public login or token-issuing route.</p>
             </div>
             <button className="icon-button" type="button" onClick={() => setConnectionOpen(false)} aria-label="Close connection settings">
               <X size={18} />
@@ -130,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="form-row">
               <label>
                 Actor ID
-                <input value={actorId} onChange={(event) => setActorId(event.target.value)} placeholder="Actor UUID" />
+                <input value={actorId} onChange={(event) => setActorId(event.target.value)} placeholder="Actor UUID" required />
               </label>
               <label>
                 Role
@@ -144,8 +143,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <label>
               Bearer token
-              <input value={token} onChange={(event) => setToken(event.target.value)} placeholder="Paste an existing token" type="password" autoComplete="off" />
+              <input value={token} onChange={(event) => setToken(event.target.value)} placeholder="Paste an existing token" type="password" autoComplete="off" required />
             </label>
+            <p className="connection-security-note">Token remains in memory only. Role and actor must match the claims and active actor record checked by the backend.</p>
             <div className="connection-actions">
               {sessionConfigured && <button className="button button-quiet" type="button" onClick={() => { disconnect(); setToken(''); setActorId(''); }}>Disconnect</button>}
               <button className="button button-primary" type="submit">

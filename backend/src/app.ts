@@ -15,6 +15,7 @@ import { checkPostgresReadiness, type DependencyProbe } from './plugins/postgres
 import { checkRedisReadiness } from './plugins/redis.js';
 import { registerEvalActorRoutes } from './modules/eval/eval.routes.js';
 import { registerOrdersRoutes } from './modules/orders/orders.routes.js';
+import { registerCatalogRoutes } from './modules/catalog/catalog.routes.js';
 import { registerPaymentRoutes } from './modules/payments/payments.routes.js';
 import { registerRiderRoutes } from './modules/riders/riders.routes.js';
 
@@ -138,6 +139,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   }
 
   if (options.postgresPool?.connect) {
+    await registerCatalogRoutes(app, {
+      pool: options.postgresPool as Pick<Pool, 'query'>,
+    });
     await registerOrdersRoutes(app, {
       pool: options.postgresPool as Pick<Pool, 'query' | 'connect'>,
     });

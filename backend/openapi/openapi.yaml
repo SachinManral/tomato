@@ -110,6 +110,76 @@ components:
               offer_id: { type: string }
               order_id: { type: string }
 paths:
+  /api/catalog/restaurants:
+    get:
+      summary: List active restaurants for catalogue browsing
+      description: >-
+        Public read-only catalogue data. This endpoint does not issue tokens or create orders.
+      security: []
+      responses:
+        '200':
+          description: Active restaurants ordered by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [restaurants]
+                properties:
+                  restaurants:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, city]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        city: { type: string }
+                        postal_code: { type: [string, 'null'] }
+  /api/catalog/restaurants/{id}/menu:
+    get:
+      summary: List available menu items for an active restaurant
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: >-
+            Restaurant summary and available menu items with server-returned prices.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [restaurant, items]
+                properties:
+                  restaurant:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name, city]
+                    properties:
+                      id: { type: string, format: uuid }
+                      name: { type: string }
+                      city: { type: string }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, price, currency]
+                      properties:
+                        id: { type: string, format: uuid }
+                        name: { type: string }
+                        description: { type: [string, 'null'] }
+                        price: { type: number, minimum: 0 }
+                        currency:
+                          type: string
+                          pattern: '^[A-Z]{3}$'
+        '404': { description: Restaurant not found or inactive }
   /api/orders:
     post:
       summary: Create an order idempotently

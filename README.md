@@ -1,8 +1,8 @@
 # Tomato Live
 
-A backend-first food-order dispatch and live-tracking platform in active development. The repository is split into independently installable `backend/` and `frontend/` applications. The backend foundation, authentication, order lifecycle and signed payment webhook are implemented and CI-verified. Rider location/presence is the current implementation phase; asynchronous dispatch, live tracking and support remain under development.
+Tomato Live is a single-city food-ordering, asynchronous dispatch and rider-operations platform. The repository contains independently installable `backend/` and `frontend/` applications. Backend phases 0–6 are implemented on `main`, including payment verification, rider presence, queue-driven dispatch and concurrency protections. Tracking SSE, grounded ETA, AI support and complete Phase 7 performance validation remain outstanding.
 
-> **Current status:** Phases 0–4 are verified on `main`; Phase 5 rider location and presence is implemented and CI-verified on `feat/phase-5-rider-location-presence` (run [#51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471)). The Phase 5 branch is in PR #17 and has not yet been merged. Tomato Live is not yet an end-to-end dispatch system.
+> **Current status (28 December 2026):** The multi-route operations frontend is merged on `main` (PR [#22](https://github.com/SachinManral/tomato/pull/22)). It supports API health/readiness, authorized order lookup and status actions, rider offers and one-shot location updates. The backend does not yet expose an order list, rider roster, dispatch queue listing, tracking SSE or support endpoint. Phase 7 is not verified: migration 009's SQL defects have been corrected in this maintenance PR, but the dispatch simulator still requires repair and no benchmark acceptance evidence exists.
 
 ## Product goals
 
@@ -27,10 +27,11 @@ tomato-live/
 │   ├── openapi/             # OpenAPI source contract
 │   └── test/                # Unit and integration test areas
 ├── frontend/                # Next.js App Router + React + TypeScript
-│   ├── src/app/             # Routes and layouts
-│   ├── src/components/      # Shell, 3D, tracking and reusable UI
-│   ├── src/features/        # Feature-owned components and state
-│   └── public/              # Optimized GLB and texture assets
+│   ├── src/app/             # App Router routes and root layout
+│   ├── src/components/      # Layout, dashboard, order and page components
+│   ├── src/lib/             # API client and asset manifest
+│   ├── src/types/           # Shared API/domain types
+│   └── public/assets/       # Existing food photography and SVG assets
 ├── infra/                   # Docker Compose and local infrastructure
 ├── docs/                    # Architecture, API notes, delivery plan
 ├── tools/                   # Load/simulation tooling
@@ -46,11 +47,11 @@ tomato-live/
 |---|---|---|
 | Backend | Node.js 22, TypeScript, Fastify 5 | API foundation and modular backend |
 | Persistence | PostgreSQL 16 + PostGIS 3.4 | Durable state and spatial data foundation |
-| Queue/cache | Redis 7 + BullMQ 6 | Queue and ephemeral-state infrastructure; dispatch worker is not implemented yet |
+| Queue/cache | Redis 7 + BullMQ 6 | Async dispatch and offer-expiry queues; PostgreSQL remains the durable source of truth |
 | Realtime | Server-Sent Events (SSE) | Selected tracking transport; endpoint is not implemented yet |
 | API docs | OpenAPI 3.1 + Swagger UI | Starter contract at `backend/openapi/openapi.yaml`; implementation is still pending |
-| Frontend | Next.js 15, React 19, TypeScript | Operations dashboard scaffold |
-| Motion / 3D | GSAP; 3D deferred | Optional progressive enhancement, not a core dependency |
+| Frontend | Next.js 15, React 19, TypeScript | Multi-route operations workspace with health/readiness, order lookup, rider tools and tracking-availability UI |
+| Motion / visualization | CSS motion and inline SVG city illustration | City artwork is illustrative; a WebGL/GLB 3D scene is not implemented |
 | Tests | Vitest, Fastify inject, PostgreSQL/PostGIS and Redis CI services | Unit/API/integration verification |
 
 Dependency versions and security advisories are reviewed through the package manifests, lockfiles, CI and `docs/DEPENDENCY-SECURITY.md`.
@@ -144,8 +145,10 @@ Order responses must include `id`, `status`, and `total`. The payment webhook si
 5. Implement queue-driven dispatch with transactional offer reservation and timeout progression.
 6. Add race-focused integration tests and the 100-rider / 300-order load simulation.
 7. Add SSE, ETA estimation and tool-grounded support.
-8. Build the dashboard shell, tracking view and restrained 3D route visualisation.
-9. Deploy, run the evaluation hooks in an isolated environment and document measured results.
+8. Complete Phase 7 repair and performance validation; do not use the current simulator output as benchmark evidence.
+9. Implement authenticated SSE tracking/ETA (Phase 8), then tool-grounded support (Phase 9).
+10. Incrementally connect the existing frontend to newly registered backend endpoints; add browser visual/runtime tests.
+11. Deploy, run the evaluation hooks in an isolated environment and document measured results.
 
 See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
@@ -173,11 +176,15 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | PostGIS eligible-rider candidate query | Verified on `main`; performance benchmark documented |
 | Pending rider-offer storage and read API | Verified on `main` |
 | Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Verified on `main`; race suite passes with three regression fixes: late-accept 409 OFFER_EXPIRED, deterministic rider selection under cancellation-acceptance concurrency, and idempotent DELIVERED replay |
-| SSE tracking and ETA | Not implemented |
-| AI support endpoint and tools | Interface scaffold only; end-to-end support not implemented |
+| SSE tracking and ETA | Planned; endpoint is not currently registered |
+| AI support endpoint and tools | Not implemented; no support route is currently registered |
 | Frontend dashboard | Editorial multi-route operations workspace; health/readiness, order lookup, rider offers and one-shot location tools; dispatch queue and SSE tracking remain unavailable |
-| Dispatch load simulator | Implemented in `tools/simulate-dispatch.ts`; benchmark targets documented |
+| Dispatch load simulator | Prototype only; current implementation has known correctness defects and is not valid benchmark evidence |
 | OpenAPI | Order, payment, auth/evaluator and rider location/offers contracts documented; tracking/support remain planned |
+
+## Current frontend limitations
+
+The frontend only calls routes currently registered by the backend. There is no general order-list, rider-roster, dispatch-queue, live tracking SSE, ETA or AI support endpoint. Standard user login/registration is also not implemented; development connection settings accept an existing actor ID and bearer token in memory only. The city graphic is a labelled illustrative SVG, not live GPS and not a WebGL scene. Do not present example locations, food photography or status illustrations as actual order/rider records.
 
 ## Reference direction
 

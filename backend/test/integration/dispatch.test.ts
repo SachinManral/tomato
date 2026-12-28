@@ -236,7 +236,9 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
           orderIds,
         ]);
         await pool.query('DELETE FROM rider_offers WHERE order_id = ANY($1::uuid[])', [orderIds]);
-        await pool.query('DELETE FROM dispatch_states WHERE order_id = ANY($1::uuid[])', [orderIds]);
+        await pool.query('DELETE FROM dispatch_states WHERE order_id = ANY($1::uuid[])', [
+          orderIds,
+        ]);
         await pool.query('DELETE FROM outbox WHERE order_id = ANY($1::uuid[])', [orderIds]);
         await pool.query('DELETE FROM orders WHERE id = ANY($1::uuid[])', [orderIds]);
       }
@@ -422,6 +424,8 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
       [rider1.id],
     );
     expect(r1Load.rows[0]).toEqual({ reserved_load: 0, active_load: 0 });
+    // Prevent this scenario's rider from becoming a candidate in the next scenario.
+    await pool.query('UPDATE riders SET is_available = FALSE WHERE actor_id = $1', [rider1.id]);
 
     // 8. Late accept fails even when expiry job has NOT executed yet
     const order2 = await createReadyOrder();
@@ -506,6 +510,8 @@ describe('Phase 6 asynchronous dispatch and concurrency integration', () => {
       [rider1.id],
     );
     expect(r1Load.rows[0]).toEqual({ reserved_load: 0, active_load: 0 });
+    // Keep the next race isolated to its own rider candidate.
+    await pool.query('UPDATE riders SET is_available = FALSE WHERE actor_id = $1', [rider1.id]);
 
     // Cancel racing with accept
     const order2 = await createReadyOrder();

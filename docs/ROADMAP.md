@@ -1,6 +1,6 @@
 # Tomato Live — backend-first delivery plan
 
-**Status (2026-12-28):** Phases 0–6 are implemented on `main`. Phase 5 was merged in PR #17 and Phase 6 dispatch/concurrency work is present on `main`. Phase 7 is not verified: migration 009's invalid schema references and `NOW()` partial-index predicate have been corrected before a successful application; the dispatch simulator still requires repair and reproducible benchmark validation. Phase 8 SSE/ETA and Phase 9 support remain planned. Verification evidence is recorded in Section 6.  
+**Status (2026-12-28):** Phases 0–6 are implemented on `main`. Phase 5 was merged in PR #17 and Phase 6 dispatch/concurrency work is present on `main`. Latest main CI [run #52267394454](https://github.com/SachinManral/tomato/actions/runs/52267394454) passed formatting, lint, typecheck, unit/integration tests, migration execution and builds. Phase 7 is not verified as a performance milestone: migration 009 now applies successfully, but the dispatch simulator still requires repair and reproducible benchmark validation. Phase 8 SSE/ETA and Phase 9 support remain planned. Verification evidence is recorded in Section 6.  
 **Delivery approach:** Backend-first, incremental, test-driven, security-first.  
 **Primary objective:** Meet the exact evaluation contract while building a reliable system for 50,000 orders/day in one city.
 
@@ -437,7 +437,7 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 4 (Payment webhook and payment gate M6): VERIFIED on `main`.** Full CI evidence is recorded in [run #51818818593](https://github.com/SachinManral/tomato/actions/runs/51818818593).
 - **Phase 5 (Rider location and presence M3): VERIFIED on `main`.** PR #17 is merged into `main` (`6573dec`); full CI evidence was recorded in [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471).
 - **Phase 6 (Asynchronous dispatch and concurrency correctness M4):** VERIFIED on `main`; race suite passes with three regression fixes: late-accept returns 409 OFFER_EXPIRED, rider selection deterministic under cancellation-versus-acceptance, repeated DELIVERED is idempotent. Database constraints and transaction tests prove no double assignment and no capacity overflow.
-- **Phase 7 (performance, resilience and observability): NOT VERIFIED.** Migration 009 includes a partial-index predicate using volatile `NOW()` and needs a forward-only correction after checking applied migration state. The simulator is not valid benchmark evidence; repair and run reproducible load tests before marking the phase complete.
+- **Phase 7 (performance, resilience and observability): NOT VERIFIED.** Migration 009's SQL defects have been corrected, and the migration passes in CI run [#52267394454](https://github.com/SachinManral/tomato/actions/runs/52267394454). The dispatch simulator remains invalid as benchmark evidence; repair it and run reproducible load tests before marking the phase complete.
 - **Phase 8 (SSE tracking and ETA):** Not implemented; tracking route is not registered.
 - **Phase 9 (AI support):** Not implemented; support route is not registered.
 - **Frontend:** Multi-route operations workspace merged in PR #22. It does not yet provide live tracking, ETA, dispatch queue listing, rider roster or standard authentication.

@@ -178,7 +178,7 @@ paths:
                         price: { type: number, minimum: 0 }
                         currency:
                           type: string
-                          pattern: "^[A-Z]{3}$"
+                          pattern: '^[A-Z]{3}$'
         '404': { description: Restaurant not found or inactive }
   /api/orders:
     post:

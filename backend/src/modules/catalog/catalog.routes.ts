@@ -83,9 +83,7 @@ export async function registerCatalogRoutes(
         throw new AppError('RESTAURANT_NOT_FOUND', 'Restaurant not found', 404);
       }
 
-      const menuResult = await options.pool.query<MenuItemRow>(AVAILABLE_MENU_SQL, [
-        restaurant.id,
-      ]);
+      const menuResult = await options.pool.query<MenuItemRow>(AVAILABLE_MENU_SQL, [restaurant.id]);
       const items = menuResult.rows.map((item) => ({
         id: item.id,
         name: item.name,

@@ -4,21 +4,16 @@ import Image from 'next/image';
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, ClipboardList, LoaderCircle, MapPin, ShieldAlert } from 'lucide-react';
 import { assets } from '@/lib/assets';
+import { ApiError } from '@/lib/api';
 import { useApi } from '@/components/providers/ApiProvider';
 import type { ActorRole, OrderStatus, OrderSummary } from '@/types/domain';
-
-type OrderRecord = OrderSummary & {
-  currency?: string;
-  payment_status?: string;
-  created_at?: string;
-  delivery_address?: Record<string, unknown>;
-};
 
 const transitions: Record<ActorRole, Partial<Record<OrderStatus, OrderStatus[]>>> = {
   admin: {
     PLACED: ['CANCELLED'],
     ACCEPTED: ['CANCELLED'],
-    READY: ['CANCELLED'],
+    READY: ['PICKED_UP', 'CANCELLED'],
+    PICKED_UP: ['DELIVERED'],
   },
   customer: {},
   restaurant: {
@@ -41,22 +36,25 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
 }) {
   const { request, session, sessionConfigured } = useApi();
   const [orderId, setOrderId] = useState('');
-  const [order, setOrder] = useState<OrderRecord | null>(null);
+  const [order, setOrder] = useState<OrderSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [requestId, setRequestId] = useState('');
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     setError('');
     setMessage('');
+    setRequestId('');
     setOrder(null);
     try {
-      const result = await request<OrderRecord>('/api/orders/' + encodeURIComponent(orderId.trim()));
+      const result = await request<OrderSummary>('/api/orders/' + encodeURIComponent(orderId.trim()));
       setOrder(result);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not retrieve this order.');
+      setRequestId(caught instanceof ApiError ? caught.requestId ?? '' : '');
     } finally {
       setLoading(false);
     }
@@ -76,6 +74,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
       setMessage('Order status updated to ' + readable(nextStatus) + '.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The status could not be updated.');
+      setRequestId(caught instanceof ApiError ? caught.requestId ?? '' : '');
     } finally {
       setLoading(false);
     }
@@ -98,7 +97,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
         <div className="search-control">
           <Image src={assets.icons.search} alt="" width={18} height={18} />
           <input id="order-id" value={orderId} onChange={(event) => setOrderId(event.target.value)} placeholder="Paste an order UUID" required />
-          <button className="button button-primary" type="submit" disabled={loading || !orderId.trim()}>
+          <button className="button button-primary" type="submit" disabled={loading || !sessionConfigured || !orderId.trim()}>
             {loading ? <LoaderCircle className="spin" size={16} /> : <span>Search order <ArrowRight size={16} /></span>}
           </button>
         </div>
@@ -107,7 +106,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
       {!sessionConfigured && (
         <div className="inline-notice"><ShieldAlert size={17} /><span>Connect an existing actor ID and bearer token using <strong>Connect API</strong> above to access protected order details.</span></div>
       )}
-      {error && <p className="form-feedback is-error" role="alert">{error}</p>}
+      {error && <p className="form-feedback is-error" role="alert">{error}{requestId ? <small className="request-reference">Request ID: {requestId}</small> : null}</p>}
       {message && <p className="form-feedback is-success" role="status">{message}</p>}
 
       {order && (
@@ -125,7 +124,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
             <div className="delivery-address"><MapPin size={17} /><span>{Object.entries(order.delivery_address).filter(([key, value]) => !['lat', 'lng'].includes(key) && typeof value === 'string').map(([, value]) => value).join(', ') || 'Address fields returned by the API'}</span></div>
           )}
           <div className="order-result-foot">
-            <span>STATUS ACTIONS</span>
+            <span>STATUS ACTIONS · {session.role.toUpperCase()}</span>
             {availableTransitions.length > 0 ? (
               <div className="action-row">
                 {availableTransitions.map((status) => (
@@ -134,7 +133,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
                   </button>
                 ))}
               </div>
-            ) : <small>No status action is available for this role and current order state.</small>}
+            ) : <small>No transition is available for this role and current order state. The backend remains the final authorization authority.</small>}
           </div>
         </div>
       )}

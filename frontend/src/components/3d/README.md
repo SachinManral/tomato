@@ -1,5 +1,16 @@
-# City visualization
+# Procedural WebGL city visualization
 
-The current overview uses a hand-authored inline SVG isometric city illustration with a restrained animated route stroke. It is illustrative only: its landmarks and markers are not live rider coordinates and do not represent a real city map.
+The overview, dispatch and tracking pages use a procedural WebGL 1 city scene implemented in `CityScene.tsx` without a Three.js dependency.
 
-There are currently no GLB/GLTF city models under `public/models/` and no production texture set under `public/textures/`. A future WebGL/Three.js implementation must remain optional, be lazy-loaded, cap device pixel ratio, pause when off-screen, respect reduced-motion preferences and retain an accessible static fallback. Do not claim that a full 3D scene exists until an actual WebGL implementation and browser verification are complete.
+The scene contains low-poly buildings, a road grid, windows, trees, a restaurant landmark, an illustrative route and a moving rider marker. These are visual elements only: they are not live GPS coordinates, customer tracking or a geographic map.
+
+Runtime safeguards:
+- WebGL scene is a client-only component.
+- Device pixel ratio is capped at 1.5.
+- Static vertex buffers are uploaded once and reused.
+- Animation pauses when the scene leaves the viewport or the browser tab is hidden.
+- Camera and route motion stop for `prefers-reduced-motion`.
+- CSS city fallback is shown when WebGL is unavailable or the context is lost.
+- WebGL buffers and program are released on unmount.
+
+Any future live tracking must use an authenticated server tracking route and server-provided coordinates. Never represent the illustrative route or rider marker as live operational data.

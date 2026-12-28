@@ -152,6 +152,69 @@ describe('Phase 3 orders integration', () => {
     ]);
   });
 
+  it('lists active restaurants from the public read-only catalog', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/catalog/restaurants',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().restaurants).toContainEqual({
+      id: restaurantId,
+      name: 'Phase 3 Test Restaurant',
+      city: 'Noida',
+      postal_code: null,
+    });
+  });
+
+  it('returns available menu items with trusted server prices', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/catalog/restaurants/' + restaurantId + '/menu',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      restaurant: {
+        id: restaurantId,
+        name: 'Phase 3 Test Restaurant',
+        city: 'Noida',
+      },
+      items: [
+        {
+          id: menuItemId,
+          name: 'Test Meal',
+          price: 249,
+          currency: 'INR',
+        },
+      ],
+    });
+
+    await pool.query('UPDATE menu_items SET is_available = FALSE WHERE id = $1', [menuItemId]);
+    const unavailable = await app.inject({
+      method: 'GET',
+      url: '/api/catalog/restaurants/' + restaurantId + '/menu',
+    });
+    expect(unavailable.statusCode).toBe(200);
+    expect(unavailable.json().items).toEqual([]);
+  });
+
+  it('does not expose menus for missing or inactive restaurants', async () => {
+    const missing = await app.inject({
+      method: 'GET',
+      url: '/api/catalog/restaurants/' + randomUUID() + '/menu',
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.code).toBe('RESTAURANT_NOT_FOUND');
+
+    await pool.query('UPDATE restaurants SET is_active = FALSE WHERE id = $1', [restaurantId]);
+    const inactive = await app.inject({
+      method: 'GET',
+      url: '/api/catalog/restaurants/' + restaurantId + '/menu',
+    });
+    expect(inactive.statusCode).toBe(404);
+  });
+
   it('creates an order with trusted item snapshots and atomic event/outbox records', async () => {
     const response = await createOrder('phase3-create-0001');
     expect(response.statusCode).toBe(201);

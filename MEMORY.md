@@ -52,7 +52,7 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 
 - **Still pending:** Phase 7 repair/benchmark validation; authenticated SSE tracking/ETA (Phase 8); grounded AI support (Phase 9); deployment and evaluation verification.
 
-- **Frontend (2026-12-28):** the operations interface has been rebuilt as a responsive multi-route workspace in PR #22. It includes API health/readiness, authorized order lookup/status actions, rider offer tools, and one-shot location updates. Dispatch queue inspection and SSE tracking remain unavailable until their backend endpoints are registered.
+- **Frontend integration (2026-12-28):** follow-on branch `feat/full-operations-ui-3d-backend-integration` extends PR #22 with public read-only restaurant/menu catalogue endpoints, idempotent order creation using existing customer JWTs, order lookup/status actions, rider offer acceptance, opt-in five-second location updates, additional food imagery and a procedural WebGL city with a CSS fallback. This branch is pending CI/PR review. Standard login/token issuance, general order listing, rider roster, dispatch queue telemetry, SSE/ETA and support remain unimplemented.
 
 ## Known open questions to resolve during implementation
 

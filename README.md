@@ -2,7 +2,7 @@
 
 Tomato Live is a single-city food-ordering, asynchronous dispatch and rider-operations platform. The repository contains independently installable `backend/` and `frontend/` applications. Backend phases 0–6 are implemented on `main`, including payment verification, rider presence, queue-driven dispatch and concurrency protections. Tracking SSE, grounded ETA, AI support and complete Phase 7 performance validation remain outstanding.
 
-> **Current status (28 December 2026):** The multi-route operations frontend is merged on `main` (PR [#22](https://github.com/SachinManral/tomato/pull/22)). It supports API health/readiness, authorized order lookup and status actions, rider offers and one-shot location updates. The backend does not yet expose an order list, rider roster, dispatch queue listing, tracking SSE or support endpoint. Latest main CI [run #52267394454](https://github.com/SachinManral/tomato/actions/runs/52267394454) passed backend formatting, lint, typecheck, unit/integration tests, migration execution and build, plus frontend typecheck/build. Phase 7 is still not verified as a performance milestone: migration 009 applies successfully, but the dispatch simulator still needs repair and reproducible benchmark acceptance evidence.
+> **Current status (28 December 2026):** The multi-route operations frontend is merged on `main` (PR [#22](https://github.com/SachinManral/tomato/pull/22)). Follow-on full-stack work is on `feat/full-operations-ui-3d-backend-integration`: public restaurant/menu catalogue reads, idempotent customer order creation, authorized order actions, rider offer acceptance, opt-in location sharing and a procedural WebGL city. This follow-on branch is pending CI/PR review. The backend still has no normal login/token issuance, general order list, rider roster, dispatch queue telemetry, tracking SSE/ETA or support endpoint. Latest main CI [run #52267394454](https://github.com/SachinManral/tomato/actions/runs/52267394454) passed backend formatting, lint, typecheck, unit/integration tests, migration execution and build, plus frontend typecheck/build. Phase 7 is still not verified as a performance milestone: migration 009 applies successfully, but the dispatch simulator still needs repair and reproducible benchmark acceptance evidence.
 
 ## Product goals
 
@@ -50,8 +50,8 @@ tomato-live/
 | Queue/cache | Redis 7 + BullMQ 6 | Async dispatch and offer-expiry queues; PostgreSQL remains the durable source of truth |
 | Realtime | Server-Sent Events (SSE) | Selected tracking transport; endpoint is not implemented yet |
 | API docs | OpenAPI 3.1 + Swagger UI | Starter contract at `backend/openapi/openapi.yaml`; implementation is still pending |
-| Frontend | Next.js 15, React 19, TypeScript | Multi-route operations workspace with health/readiness, order lookup, rider tools and tracking-availability UI |
-| Motion / visualization | CSS motion and inline SVG city illustration | City artwork is illustrative; a WebGL/GLB 3D scene is not implemented |
+| Frontend | Next.js 15, React 19, TypeScript | Multi-route operations workspace with catalogue/order flows, rider tools, system readiness and a procedural WebGL city |
+| Motion / visualization | CSS motion and procedural WebGL 1 city | 3D city and route markers are illustrative; there is no live map or GPS feed |
 | Tests | Vitest, Fastify inject, PostgreSQL/PostGIS and Redis CI services | Unit/API/integration verification |
 
 Dependency versions and security advisories are reviewed through the package manifests, lockfiles, CI and `docs/DEPENDENCY-SECURITY.md`.
@@ -178,7 +178,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Verified on `main`; race suite passes with three regression fixes: late-accept 409 OFFER_EXPIRED, deterministic rider selection under cancellation-acceptance concurrency, and idempotent DELIVERED replay |
 | SSE tracking and ETA | Planned; endpoint is not currently registered |
 | AI support endpoint and tools | Not implemented; no support route is currently registered |
-| Frontend dashboard | Editorial multi-route operations workspace; health/readiness, order lookup, rider offers and one-shot location tools; dispatch queue and SSE tracking remain unavailable |
+| Frontend dashboard | Editorial multi-route workspace; live catalogue reads, idempotent order creation, order lookup/actions, rider offers/GPS and illustrative WebGL city; auth token issuance, queue telemetry and SSE remain unavailable |
 | Dispatch load simulator | Prototype only; current implementation has known correctness defects and is not valid benchmark evidence |
 | OpenAPI | Order, payment, auth/evaluator and rider location/offers contracts documented; tracking/support remain planned |
 

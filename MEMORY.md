@@ -52,8 +52,7 @@ Update this file when a fact is likely to matter across future work sessions. Ke
 
 - **Still pending:** SSE tracking/ETA (Phase 8), AI support (Phase 9), real-time deployment and evaluation verification.
 
-- **Frontend:** the operations UI remains a static scaffold and is intentionally deferred until the mandatory backend workflows are complete.
-- **Frontend:** the operations UI remains a static scaffold and is intentionally deferred until the mandatory backend workflows are complete.
+- **Frontend (2026-12-28):** the operations interface has been rebuilt as a responsive multi-route workspace in PR #22. It includes API health/readiness, authorized order lookup/status actions, rider offer tools, and one-shot location updates. Dispatch queue inspection and SSE tracking remain unavailable until their backend endpoints are registered.
 
 ## Known open questions to resolve during implementation
 

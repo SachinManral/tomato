@@ -1,7 +1,9 @@
 "use client";
 
+import Image from 'next/image';
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, ClipboardList, LoaderCircle, MapPin, Search, ShieldAlert } from 'lucide-react';
+import { ArrowRight, ClipboardList, LoaderCircle, MapPin, ShieldAlert } from 'lucide-react';
+import { assets } from '@/lib/assets';
 import { useApi } from '@/components/providers/ApiProvider';
 import type { ActorRole, OrderStatus, OrderSummary } from '@/types/domain';
 
@@ -94,7 +96,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
       <form className="lookup-form" onSubmit={handleSearch}>
         <label htmlFor="order-id">Order ID</label>
         <div className="search-control">
-          <Search size={18} />
+          <Image src={assets.icons.search} alt="" width={18} height={18} />
           <input id="order-id" value={orderId} onChange={(event) => setOrderId(event.target.value)} placeholder="Paste an order UUID" required />
           <button className="button button-primary" type="submit" disabled={loading || !orderId.trim()}>
             {loading ? <LoaderCircle className="spin" size={16} /> : <span>Search order <ArrowRight size={16} /></span>}

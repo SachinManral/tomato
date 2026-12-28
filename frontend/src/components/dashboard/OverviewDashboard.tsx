@@ -117,7 +117,6 @@ function CityScene() {
 export function OverviewDashboard() {
   const { request } = useApi();
   const [health, setHealth] = useState<ServiceState>('checking');
-  const [readiness, setReadiness] = useState<ServiceState>('checking');
   const [database, setDatabase] = useState<ServiceState>('checking');
   const [redis, setRedis] = useState<ServiceState>('checking');
   const [checking, setChecking] = useState(false);
@@ -137,11 +136,9 @@ export function OverviewDashboard() {
     }
 
     if (readyResult.status === 'fulfilled') {
-      setReadiness('online');
       setDatabase(readyResult.value.dependencies?.postgres === 'ok' ? 'online' : 'not-ready');
       setRedis(readyResult.value.dependencies?.redis === 'ok' ? 'online' : 'not-ready');
     } else {
-      setReadiness(readyResult.reason?.status === 503 ? 'not-ready' : 'offline');
       setDatabase('not-ready');
       setRedis('not-ready');
     }

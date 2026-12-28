@@ -175,7 +175,7 @@ See [`WORKFLOWS.md`](WORKFLOWS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`A
 | Capacity reservation, offer expiry progression and async dispatch (Phase 6) | Verified on `main`; race suite passes with three regression fixes: late-accept 409 OFFER_EXPIRED, deterministic rider selection under cancellation-acceptance concurrency, and idempotent DELIVERED replay |
 | SSE tracking and ETA | Not implemented |
 | AI support endpoint and tools | Interface scaffold only; end-to-end support not implemented |
-| Frontend dashboard | Static operations UI scaffold; not connected to live APIs |
+| Frontend dashboard | Editorial multi-route operations workspace; health/readiness, order lookup, rider offers and one-shot location tools; dispatch queue and SSE tracking remain unavailable |
 | Dispatch load simulator | Implemented in `tools/simulate-dispatch.ts`; benchmark targets documented |
 | OpenAPI | Order, payment, auth/evaluator and rider location/offers contracts documented; tracking/support remain planned |
 

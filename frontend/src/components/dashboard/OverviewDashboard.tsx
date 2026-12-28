@@ -11,6 +11,7 @@ import {
   Clock3,
   Database,
   MapPinned,
+  Package,
   Radio,
   RefreshCw,
   Server,

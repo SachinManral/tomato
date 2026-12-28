@@ -12,21 +12,21 @@ CREATE INDEX IF NOT EXISTS idx_riders_capacity_fresh
   ON riders (actor_id, active_load, reserved_load, is_active, is_available, last_seen_at)
   WHERE is_active = TRUE;
 
--- Index for order event replay by order and sequence
-CREATE INDEX IF NOT EXISTS idx_order_events_order_seq
-  ON order_events (order_id, created_at);
+-- Index order event replay by order and event timestamp.
+-- order_events.event_timestamp is the canonical event time column.
+CREATE INDEX IF NOT EXISTS idx_order_events_order_timestamp
+  ON order_events (order_id, event_timestamp);
 
 -- Index for idempotency key lookup
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_hash
   ON idempotency_keys (request_hash);
 
--- Index for outbox stale entries (old locked_until)
--- Composite index (published_at, locked_until) matches the typical query pattern:
---   WHERE published_at IS NULL AND locked_until < NOW()
--- This allows the planner to first filter by published_at, then scan locked_until.
+-- Index unpublished outbox rows by lease expiry.
+-- Keep the partial-index predicate immutable; compare locked_until to NOW()
+-- in the runtime query so PostgreSQL can use a stable index predicate.
 CREATE INDEX IF NOT EXISTS idx_outbox_stale_lease
-  ON outbox (published_at, locked_until)
-  WHERE published_at IS NULL AND locked_until < NOW();
+  ON outbox (locked_until)
+  WHERE published_at IS NULL AND locked_until IS NOT NULL;
 
 -- Index for dispatch states retry scheduling
 CREATE INDEX IF NOT EXISTS idx_dispatch_states_retry_scheduled
@@ -46,7 +46,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_status_version
 -- Gather query plan cache statistics for hot paths
 COMMENT ON INDEX idx_riders_location_fresh_active IS 'PostGIS index for eligible rider queries: ST_DWithin with freshness filter (last_seen_at within 60s)';
 COMMENT ON INDEX idx_riders_capacity_fresh IS 'Composite index for rider capacity validation: active_load + reserved_load <= capacity with freshness';
-COMMENT ON INDEX idx_order_events_order_seq IS 'Index for order event replay and timeline reconstruction';
+COMMENT ON INDEX idx_order_events_order_timestamp IS 'Index for order event replay and timeline reconstruction';
 COMMENT ON INDEX idx_idempotency_keys_hash IS 'Index for idempotency key deduplication lookup';
 COMMENT ON INDEX idx_outbox_stale_lease IS 'Index for identifying stale outbox entries awaiting lease renewal';
 COMMENT ON INDEX idx_dispatch_states_retry_scheduled IS 'Index for dispatch retry scheduling and worker wake-up';
@@ -61,14 +61,24 @@ COMMENT ON INDEX idx_orders_status_version IS 'Index for order status transition
 --   total_published: events successfully published
 CREATE OR REPLACE VIEW vw_outbox_backlog AS
 SELECT
-  COUNT(*) AS total_pending,
-  COUNT(CASE WHEN locked_until < NOW() THEN 1 END) AS stale_leases,
-  COUNT(CASE WHEN locked_until >= NOW() THEN 1 END) AS active_leases,
-  COUNT(CASE WHEN published_at IS NOT NULL THEN 1 END) AS total_published,
-  COUNT(CASE WHEN locked_until < NOW() AND publish_attempts >= 3 THEN 1 END) AS stale_with_retries,
-  EXTRACT(EPOCH FROM (NOW() - MIN(CASE WHEN locked_until < NOW() THEN created_at ELSE NULL END)))::integer AS oldest_stale_age_s,
-  SUM(publish_attempts) AS total_publish_attempts,
-  COUNT(CASE WHEN locked_until < NOW() THEN 1 END) FILTER (WHERE created_at < NOW() - interval '10 minute') AS stale_long_pending
+  COUNT(*) FILTER (WHERE published_at IS NULL) AS total_pending,
+  COUNT(*) FILTER (WHERE published_at IS NULL AND locked_until < NOW()) AS stale_leases,
+  COUNT(*) FILTER (WHERE published_at IS NULL AND locked_until >= NOW()) AS active_leases,
+  COUNT(*) FILTER (WHERE published_at IS NOT NULL) AS total_published,
+  COUNT(*) FILTER (
+    WHERE published_at IS NULL AND locked_until < NOW() AND publish_attempts >= 3
+  ) AS stale_with_retries,
+  EXTRACT(EPOCH FROM (
+    NOW() - MIN(created_at) FILTER (
+      WHERE published_at IS NULL AND locked_until < NOW()
+    )
+  ))::integer AS oldest_stale_age_s,
+  COALESCE(SUM(publish_attempts) FILTER (WHERE published_at IS NULL), 0) AS total_publish_attempts,
+  COUNT(*) FILTER (
+    WHERE published_at IS NULL
+      AND locked_until < NOW()
+      AND created_at < NOW() - interval '10 minute'
+  ) AS stale_long_pending
 FROM outbox;
 
 -- View for dispatch state monitoring
@@ -92,8 +102,9 @@ SELECT
   (r.active_load + r.reserved_load) AS total_loaded,
   (r.capacity - (r.active_load + r.reserved_load)) AS available_slots,
   CASE WHEN (r.active_load + r.reserved_load) > r.capacity THEN TRUE ELSE FALSE END AS over_capacity,
-  a.is_active,
-  a.is_available,
+  a.is_active AS actor_is_active,
+  r.is_active AS rider_is_active,
+  r.is_available,
   EXTRACT(EPOCH FROM (NOW() - r.last_seen_at))::integer AS freshness_s
 FROM riders r
 INNER JOIN actors a ON a.id = r.actor_id AND a.actor_type = 'rider';

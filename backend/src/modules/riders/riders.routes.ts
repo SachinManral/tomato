@@ -166,10 +166,9 @@ export async function registerRiderRoutes(
       const offerRow = await options.pool.query<{
         id: string;
         rider_actor_id: string;
-      }>(
-        'SELECT id, rider_actor_id FROM rider_offers WHERE id = $1 FOR UPDATE',
-        [request.params.offerId],
-      );
+      }>('SELECT id, rider_actor_id FROM rider_offers WHERE id = $1 FOR UPDATE', [
+        request.params.offerId,
+      ]);
       const offer = offerRow.rows[0];
       if (!offer || offer.rider_actor_id !== actor.id) {
         throw new AppError('RESOURCE_FORBIDDEN', 'A rider can only accept their own offers', 403);

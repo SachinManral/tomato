@@ -35,14 +35,15 @@ describe('Phase 1B.1 core domain schema integration', () => {
       '006',
       '007',
       '008',
+      '009',
     ]);
 
     const second = await runMigrations({ pool, schema: testSchema });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyAppliedCount).toBe(8);
+    expect(second.alreadyAppliedCount).toBe(9);
 
     const verified = await verifyMigrations({ pool, schema: testSchema });
-    expect(verified.applied).toHaveLength(8);
+    expect(verified.applied).toHaveLength(9);
     expect(verified.applied.map((m) => m.version)).toEqual([
       '001',
       '002',
@@ -52,6 +53,7 @@ describe('Phase 1B.1 core domain schema integration', () => {
       '006',
       '007',
       '008',
+      '009',
     ]);
 
     const tablesResult = await pool.query<{ tablename: string }>(

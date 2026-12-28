@@ -1,6 +1,6 @@
 # Tomato Live — backend-first delivery plan
 
-**Status:** Phases 0–4 are verified on `main`; Phase 5 is CI-verified on `feat/phase-5-rider-location-presence` (run [#51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471)) and awaits PR #17 review/merge. Later mandatory workflows remain planned. Verification evidence is recorded in Section 6.  
+**Status (2026-12-28):** Phases 0–6 are implemented on `main`. Phase 5 was merged in PR #17 and Phase 6 dispatch/concurrency work is present on `main`. Phase 7 is not verified: migration 009's invalid schema references and `NOW()` partial-index predicate have been corrected before a successful application; the dispatch simulator still requires repair and reproducible benchmark validation. Phase 8 SSE/ETA and Phase 9 support remain planned. Verification evidence is recorded in Section 6.  
 **Delivery approach:** Backend-first, incremental, test-driven, security-first.  
 **Primary objective:** Meet the exact evaluation contract while building a reliable system for 50,000 orders/day in one city.
 
@@ -36,8 +36,8 @@ Tomato Live receives customer orders, verifies payment, allows restaurant state 
 
 ### Deferred until mandatory requirements pass
 
-- Frontend feature development beyond API contract smoke testing.
-- 3D city visualization and advanced animation.
+- Full customer/restaurant/rider product journeys that require authentication and backend endpoints not yet registered.
+- WebGL/GLB 3D city visualization and advanced animation; the current frontend uses an illustrative SVG city scene.
 - Multi-order route batching, surge-aware assignment and sophisticated route optimization.
 - Multi-city, multi-region and multi-tenant support.
 - Microservice extraction. Start with a modular monolith and separate API/worker processes from one backend codebase.
@@ -213,7 +213,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 
 ### Phase 5 — rider profiles, location ingestion and presence (M3)
 
-**Status:** VERIFIED by GitHub Actions [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471) on `feat/phase-5-rider-location-presence`; PR #17 is open and unmerged.  
+**Status:** VERIFIED on `main`; PR [#17](https://github.com/SachinManral/tomato/pull/17) is merged. Historical CI evidence: [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471).  
 **Priority:** P0
 
 **Implemented scope**
@@ -284,7 +284,7 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Add structured logs, request/trace correlation, metrics and health checks.
 - Add outbox backlog monitoring, queue lag alerts and failed-job runbook.
 - Add retention/partitioning strategy only when volume and measured query/write profile justify it.
-- Benchmark location writes, dispatch queries, order reads and SSE fanout. Dispatch simulator `tools/simulate-dispatch.ts` implements 100 moving riders and 300 orders over 120 seconds, reporting p50/p95 dispatch latency, READY-to-first-offer latency, offer outcomes (accepted/expired/retried), queue lag, throughput and invariant violations.
+- Benchmark location writes, dispatch queries and order reads with a reproducible harness. `tools/simulate-dispatch.ts` is currently a prototype and must not be used as evidence: its actor/rider ID wiring is inconsistent, it fabricates offer IDs, its latency sample is not READY-to-first-offer, and retry/queue/invariant metrics are not measured reliably. Repair and validate the harness before recording Phase 7 benchmark results.
 - Tune based on measured bottlenecks; avoid premature caching and speculative complexity.
 
 **Initial performance objectives (targets to validate, not claims)**
@@ -379,20 +379,21 @@ Use a reservation-based policy so a rider cannot receive multiple outstanding of
 - Runbooks cover deploy, migration, rollback, queue recovery and incident triage.
 - README and feature status reflect only verified behavior.
 
-### Phase 11 — frontend integration (after backend release candidate)
+### Phase 11 — frontend integration and progressive enhancement
 
 **Planning estimate:** 3–5 days  
 **Priority:** P2
 
 **Scope**
 
-- Typed API client generated/validated from OpenAPI.
-- Auth-aware views for customer, restaurant, rider and operations roles.
-- Order creation/status and dispatch operations.
-- Rider availability, offer timer, live tracking and ETA.
-- Loading, empty, stale, error and reconnect states.
-- Keep 3D visualization progressive enhancement and lazy-loaded.
-- No business invariant is duplicated as frontend authority.
+- Continue improving the typed API client and validate it against the actual registered backend routes.
+- Existing views: overview/health, dispatch workflow explanation, order lookup and status actions, rider offer/location tools, and tracking availability.
+- Add full auth-aware journeys when a supported authentication/onboarding flow is available.
+- Add order listing, rider roster and dispatch queue views only after those read APIs exist.
+- Add live tracking and ETA after Phase 8 SSE is registered and tested.
+- Keep the city illustration clearly labelled as demo art; implement WebGL/GLB only as progressive enhancement with a static fallback.
+- Loading, empty, stale, error and reconnect states must reflect real API behavior.
+- Do not duplicate backend authorization or business invariants as frontend authority.
 
 **Exit criteria**
 
@@ -436,4 +437,7 @@ A phase is not considered complete because files exist or a coding agent says it
 - **Phase 4 (Payment webhook and payment gate M6): VERIFIED on `main`.** Full CI evidence is recorded in [run #51818818593](https://github.com/SachinManral/tomato/actions/runs/51818818593).
 - **Phase 5 (Rider location and presence M3): VERIFIED on `main`.** PR #17 is merged into `main` (`6573dec`); full CI evidence was recorded in [run #51822772471](https://github.com/SachinManral/tomato/actions/runs/51822772471).
 - **Phase 6 (Asynchronous dispatch and concurrency correctness M4):** VERIFIED on `main`; race suite passes with three regression fixes: late-accept returns 409 OFFER_EXPIRED, rider selection deterministic under cancellation-versus-acceptance, repeated DELIVERED is idempotent. Database constraints and transaction tests prove no double assignment and no capacity overflow.
-- **Later domain APIs and workflows:** SSE/ETA (Phase 8), AI support (Phase 9), and performance benchmarking (Phase 7) are not implemented yet.
+- **Phase 7 (performance, resilience and observability): NOT VERIFIED.** Migration 009 includes a partial-index predicate using volatile `NOW()` and needs a forward-only correction after checking applied migration state. The simulator is not valid benchmark evidence; repair and run reproducible load tests before marking the phase complete.
+- **Phase 8 (SSE tracking and ETA):** Not implemented; tracking route is not registered.
+- **Phase 9 (AI support):** Not implemented; support route is not registered.
+- **Frontend:** Multi-route operations workspace merged in PR #22. It does not yet provide live tracking, ETA, dispatch queue listing, rider roster or standard authentication.

@@ -1,3 +1,3 @@
-# Feature modules
+# Feature organization
 
-Each feature owns its components, hooks and UI state. Keep API access in `src/lib`, and do not duplicate authoritative backend business rules in the browser.
+The current frontend organizes application behavior under `src/components/` by responsibility (`dashboard/`, `orders/`, `pages/`, `layout/` and `providers/`). This directory is not currently an active feature-module architecture. Do not add duplicate route implementations here; keep App Router entry points in `src/app/` thin and reuse the domain components.

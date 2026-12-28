@@ -34,13 +34,15 @@ Build Tomato Live as a reliable, measurable order-dispatch and live-tracking sys
 ## Frontend conventions
 
 - Next.js App Router + TypeScript. Keep API clients typed and isolated in `src/lib`.
-- Components should be domain-oriented and reusable; avoid a giant dashboard page component.
+- Keep route entry points in `src/app/` thin. Current domain/presentation components are organized under `src/components/layout/`, `dashboard/`, `orders/`, `pages/` and `providers/`; keep them focused and reusable. Put shared request/types/assets in `src/lib/` and `src/types/`. Do not add a parallel `src/features/` architecture unless there is a clear module boundary and an implemented consumer.
 - Make operational states readable at a glance: queue, rider availability, offer countdown, order stage, ETA and connection state.
 - Use accessible contrast, keyboard navigation, semantic controls and reduced-motion support.
-- 3D is progressive enhancement: lazy-load it, cap device pixel ratio, pause when off-screen, and provide a static fallback. Never block core operations on WebGL.
+- The current city visualization is an illustrative inline SVG; it is not a live map or WebGL 3D. Any future WebGL work remains progressive enhancement: lazy-load it, cap device pixel ratio, pause when off-screen, and provide a static fallback. Never block core operations on WebGL.
 - Use restrained motion. Do not animate every card or obscure dense operational information.
+- Never fabricate orders, rider identities, locations, queue counts, ETAs or telemetry to fill unavailable backend endpoints. Label illustrative/demo visuals explicitly.
+- Keep bearer tokens in in-memory application state only; never write tokens to local storage, query strings or logs.
 - Keep GLB assets optimized and documented; do not commit source-sized uncompressed assets unnecessarily.
-- **Design tokens**: All new UI components must reference the centralized CSS custom properties defined in `src/app/globals.css`: `--color-background`, `--color-background-secondary`, `--color-primary`, `--color-accent`, `--color-text-primary`, `--color-text-secondary`, `--color-border`, `--color-surface`, and `--color-surface-alt`. Typography must use the specified font family scale (Bebas Neue display, Cormorant Garamond editorial, DM Sans body, DM Mono monospace). Color tokens must not be hardcoded as hex values in component styles; instead, use the semantic variable names. Component libraries under `src/components/ui/` provide pre-styled Button, Card, Table, Badge, Input, and Navigation components that embody these tokens.
+- **Design tokens**: All new UI components must reference the centralized CSS custom properties defined in `src/app/globals.css`: `--color-background`, `--color-background-secondary`, `--color-primary`, `--color-accent`, `--color-text-primary`, `--color-text-secondary`, `--color-border`, `--color-surface`, and `--color-surface-alt`. Typography must use the specified font family scale (Bebas Neue display, Cormorant Garamond editorial, DM Sans body, DM Mono monospace). Color tokens must not be hardcoded as hex values in component styles; instead, use the semantic variable names. Shared primitives may live under `src/components/ui/`; the existing application also has focused domain components under `src/components/`. Prefer the current components and tokens rather than creating a second styling system.
 - When creating new pages or components, consult the design system in `DECISIONS.md` and `MEMORY.md` to ensure visual consistency and token compliance.
 
 ## Changes and verification

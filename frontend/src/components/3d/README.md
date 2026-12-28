@@ -1,3 +1,5 @@
-# Optional 3D layer
+# City visualization
 
-Do not build the 3D layer before the 2D information architecture works. Candidate enhancement: low-detail city block with route tubes and rider markers, loaded via dynamic import only on overview/map screens. Pause when off-screen, cap DPR, provide `prefers-reduced-motion` and no-WebGL fallbacks. Keep essential route/status data available in DOM components.
+The current overview uses a hand-authored inline SVG isometric city illustration with a restrained animated route stroke. It is illustrative only: its landmarks and markers are not live rider coordinates and do not represent a real city map.
+
+There are currently no GLB/GLTF city models under `public/models/` and no production texture set under `public/textures/`. A future WebGL/Three.js implementation must remain optional, be lazy-loaded, cap device pixel ratio, pause when off-screen, respect reduced-motion preferences and retain an accessible static fallback. Do not claim that a full 3D scene exists until an actual WebGL implementation and browser verification are complete.

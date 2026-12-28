@@ -113,7 +113,8 @@ paths:
   /api/catalog/restaurants:
     get:
       summary: List active restaurants for catalogue browsing
-      description: Public read-only catalogue data; this endpoint does not issue tokens or create orders.
+      description: >-
+        Public read-only catalogue data. This endpoint does not issue tokens or create orders.
       security: []
       responses:
         '200':
@@ -147,7 +148,8 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Restaurant summary and available menu items with server-returned prices
+          description: >-
+            Restaurant summary and available menu items with server-returned prices.
           content:
             application/json:
               schema:

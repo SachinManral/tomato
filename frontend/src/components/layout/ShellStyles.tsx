@@ -23,7 +23,7 @@ export function useEnvironment() {
   return { environment, isConnected, apiBaseUrl };
 }
 
-export function useReducedMotion = (): boolean => {
+export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useReducedMotion = (): boolean => {
   }, []);
 
   return reduced;
-};
+}
 
 export function dotSvg(className: string) {
   return (
@@ -52,9 +52,10 @@ export function dotSvg(className: string) {
 
 export function EnvironmentProvider({
   children,
-}: { children: React.ReactNode }) {
-  const { environment, isConnected, apiBaseUrl } = useEnvironment();
-  const reducedMotion = useReducedMotion();
+}: {
+  children: React.ReactNode;
+}) {
+  const { environment } = useEnvironment();
 
   const ActorRole = ['customer', 'restaurant', 'rider', 'admin'] as const;
 
@@ -75,19 +76,6 @@ export function EnvironmentProvider({
   return (
     <div
       className="min-h-screen font-sans antialiased"
-      style={{
-        '--color-background':
-          environment === 'development' ? '#FFF9E7' : '#FFF9E7',
-        '--color-background-secondary':
-          environment === 'development' ? '#F5F0D6' : '#F5F0D6',
-        '--color-primary': '#1E3932',
-        '--color-accent': '#F3B259',
-        '--color-text-primary': '#1E3932',
-        '--color-text-secondary': '#6B6453',
-        '--color-border': '#2D170B',
-        '--color-surface': '#FFF9E7',
-        '--color-surface-alt': '#F5F0D6',
-      }}
     >
       {children}
     </div>

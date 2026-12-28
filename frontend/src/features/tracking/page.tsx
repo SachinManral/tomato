@@ -1,18 +1,11 @@
-import {
-  MapPin,
-  Loader2,
-  AlertCircle,
-  CheckCircle,
-  XCircle,
-  Clock,
-} from 'lucide-react';
+import React from 'react';
+import { MapPin, Loader2, AlertCircle, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { useEnv } from '../../lib/env-context';
-import { useApiConnection } from '../../lib/api';
-import type { OrderStatus } from '../../types/domain';
 
 export default function TrackingPage() {
-  const { actor, isConnected, disconnect } = useApiConnection();
-  const { environment } = useEnv();
+  const { actor, disconnect, environment, apiBaseUrl } = useEnv();
+  const isConnected = actor !== null;
+  const [token, setToken] = React.useState<string>('');
 
   const [orderId, setOrderId] = React.useState<string>('');
   const [order, setOrder] = React.useState<any>(null);
@@ -20,9 +13,9 @@ export default function TrackingPage() {
   const [orderError, setOrderError] = React.useState<string | null>(null);
   const [sseReady, setSseReady] = React.useState(false);
 
-  const connectApi = React.useCallback((role: string, id: string, token: string) => {
-    useApiConnection({ baseUrl: apiBaseUrl, actorRole: role, actorId: id, token });
-  }, [apiBaseUrl]);
+  const connectApi = React.useCallback((role: string, id: string, tok: string) => {
+    setToken(tok);
+  }, []);
 
   // Look up order
   const handleLookupOrder = React.useCallback(async () => {
@@ -35,11 +28,12 @@ export default function TrackingPage() {
     setOrder(null);
     setSseReady(false);
 
+    const authToken = token;
     const result = await fetch(
       `${apiBaseUrl}/api/orders/${orderId}`,
       {
         headers: {
-          'Authorization': `Bearer ${actor?.token || ''}`,
+          'Authorization': `Bearer ${authToken}`,
           'Content-Type': 'application/json',
         },
         cache: 'no-store',
@@ -57,7 +51,7 @@ export default function TrackingPage() {
     const data = await result.json();
     setOrder(data);
     setSseReady(true);
-  }, [orderId, apiBaseUrl, actor?.token]);
+  }, [orderId, apiBaseUrl, token]);
 
   return (
     <section
@@ -89,13 +83,13 @@ export default function TrackingPage() {
                   type="text"
                   value={apiBaseUrl || 'http://localhost:4000'}
                   onChange={(e) => {}}
-                  className="border-rounded px-3 py-2 w-full focus:border-primary focus:outline-none text-sm"
+                  className="w-full rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                 />
               </label>
               <label className="flex flex-col gap-2">
                 <span className="text-sm">Actor Role</span>
                 <select
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 >
                   <option value="customer">Customer</option>
@@ -108,7 +102,7 @@ export default function TrackingPage() {
                 <span className="text-sm">Actor ID</span>
                 <input
                   type="text"
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 />
               </label>
@@ -116,7 +110,9 @@ export default function TrackingPage() {
                 <span className="text-sm">Bearer Token</span>
                 <input
                   type="password"
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 />
               </label>
@@ -152,14 +148,14 @@ export default function TrackingPage() {
           <div className="card light p-6 mb-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-text-primary mb-2">
+                <label className="block text-sm font-medium text-primary mb-2">
                   Order ID
                 </label>
                 <input
                   value={orderId}
                   onChange={(e) => setOrderId(e.target.value)}
                   placeholder="Enter order ID..."
-                  className="w-full rounded border-border px-3 py-2 focus:border-primary focus:outline-none"
+                  className="w-full rounded border-border px-3 py-2 focus:border-accent focus:outline-none"
                 />
               </div>
               <div>
@@ -179,11 +175,13 @@ export default function TrackingPage() {
           )}
 
           {orderError && (
-            <p className="mt-2 text-sm text-red-600">{orderError}</p>
+            <p className="mt-2 text-sm" style={{ color: '#b00020' }}>
+              {orderError}
+            </p>
           )}
 
-          {hasValidOrder && order && (
-            <section className="mt-6 p-4 rounded bg-surface-alt border border-border">
+          {order && order.id && (
+            <div className="mt-6 p-4 rounded bg-surface-alt border border-border">
               <h3 className="text-sm font-medium text-primary mb-3">Order Details</h3>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -193,15 +191,12 @@ export default function TrackingPage() {
                 <div>
                   <dt className="text-text-secondary uppercase text-xs mb-1">Status</dt>
                   <dd>
-                    <span
-                      className={`status-badge ${order.status.toLowerCase()}`}>
-                      {order.status}
-                    </span>
+                    <span className="status-badge">{order.status}</span>
                   </dd>
                 </div>
                 <div>
                   <dt className="text-text-secondary uppercase text-xs mb-1">Total</dt>
-                  <dd className="font-mono">${order.total?.toFixed(2) || '—'}</dd>
+                  <dd className="font-mono">{order.total?.toFixed(2) || '—'}</dd>
                 </div>
                 <div>
                   <dt className="text-text-secondary uppercase text-xs mb-1">Payment Status</dt>
@@ -214,10 +209,10 @@ export default function TrackingPage() {
                   </dd>
                 </div>
               </dl>
-            </section>
+            </div>
           )}
 
-          {!hasValidOrder && (
+          {!order?.id && (
             <p className="mt-3 text-sm text-text-secondary">
               Enter an order ID above to retrieve its tracking information.
             </p>
@@ -231,7 +226,7 @@ export default function TrackingPage() {
         </section>
 
         {/* Tracking Interface */}
-        {hasValidOrder && order && (
+        {order && order.id && (
           <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {/* Current Status */}
             <section className="p-6 rounded bg-surface-alt border border-border">
@@ -271,9 +266,7 @@ export default function TrackingPage() {
                 Main forward path: <code>PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED</code>
               </p>
               <div className="mt-3 space-y-1">
-                <div className={`status-badge ${order.status.toLowerCase()}`} mr-2>
-                  {order.status}
-                </div>
+                <div className="status-badge mr-2">{order.status}</div>
               </div>
               <p className="text-xs text-text-secondary">
                 Cancellation rules are permission-aware and explicit. Only the owning restaurant
@@ -300,8 +293,4 @@ export default function TrackingPage() {
       </div>
     </section>
   );
-}
-
-function hasValidOrder(order: any) {
-  return order && order.id && order.status;
 }

@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000';
 
 export type ActorRole = 'customer' | 'restaurant' | 'rider' | 'admin';
@@ -13,6 +11,7 @@ export interface AuthenticatedActor {
 export interface ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly name: string;
 }
 
 export const ApiErrorCode = {
@@ -80,6 +79,7 @@ export async function apiFetch<T>(
           status: response.status,
           code: parsed?.error?.code ?? 'REQUEST_FAILED',
           message: parsed?.error?.message ?? 'Request failed',
+          name: 'ApiError',
         },
       };
     }
@@ -95,6 +95,7 @@ export async function apiFetch<T>(
           status: 0,
           code: 'REQUEST_FAILED',
           message: 'Request timed out',
+          name: 'ApiError',
         },
       };
     }
@@ -105,7 +106,59 @@ export async function apiFetch<T>(
         status: 0,
         code: 'REQUEST_FAILED',
         message: err instanceof Error ? err.message : 'Request failed',
+        name: 'ApiError',
       },
     };
   }
+}
+
+/**
+ * API Connection Configuration
+ * 
+ * Provides the base URL and actor configuration for API calls.
+ * Connection state management should be handled by the EnvProvider.
+ */
+export interface ApiConnectionConfig {
+  baseUrl: string;
+  actorRole: ActorRole;
+  actorId: string;
+  token: string;
+}
+
+/**
+ * API Connection Result
+ * 
+ * Returns the computed URL and actor information
+ * for making API requests.
+ */
+export interface ApiConnectionResult {
+  url: string;
+  actorRole: ActorRole;
+  actorId: string;
+}
+
+/**
+ * Creates an API connection configuration object.
+ * 
+ * @param options - Configuration for the API connection
+ * @returns ApiConnectionResult with the computed URL and actor info
+ */
+export function useApiConnection({
+  baseUrl,
+  actorRole,
+  actorId,
+  token,
+}: {
+  baseUrl?: string;
+  actorRole: ActorRole;
+  actorId: string;
+  token: string;
+}): ApiConnectionResult {
+  const url = baseUrl || API_BASE_URL;
+
+  return {
+    url,
+    actorRole,
+    actorId,
+  };
 }

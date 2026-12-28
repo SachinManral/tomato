@@ -1,11 +1,11 @@
-import { PackageCheck, Clock, Loader2, AlertCircle, XCircle, CheckCircle, Calendar, MapPin, LucideIcon } from 'lucide-react';
+import { PackageCheck, Clock, Loader2, AlertCircle, XCircle, CheckCircle, MapPin } from 'lucide-react';
+import React from 'react';
 import { useEnv } from '../../lib/env-context';
-import { useApiConnection } from '../../lib/api';
-import type { OrderStatus } from '../../types/domain';
 
 export default function OrdersPage() {
-  const { actor, isConnected, disconnect } = useApiConnection();
-  const { environment } = useEnv();
+  const { actor, disconnect, environment, apiBaseUrl } = useEnv();
+  const isConnected = actor !== null;
+  const [token, setToken] = React.useState<string>('');
 
   const [orderId, setOrderId] = React.useState<string>('');
   const [order, setOrder] = React.useState<any>(null);
@@ -14,9 +14,9 @@ export default function OrdersPage() {
   const [statusTransition, setStatusTransition] = React.useState<'PLACED' | 'ACCEPTED' | 'READY' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED'>('PLACED');
   const [transitionLoading, setTransitionLoading] = React.useState(false);
 
-  const connectApi = React.useCallback((role: string, id: string, token: string) => {
-    useApiConnection({ baseUrl: apiBaseUrl, actorRole: role, actorId: id, token });
-  }, [apiBaseUrl]);
+  const connectApi = React.useCallback((role: string, id: string, tok: string) => {
+    setToken(tok);
+  }, []);
 
   // Look up order by ID
   const handleLookupOrder = React.useCallback(async () => {
@@ -28,11 +28,12 @@ export default function OrdersPage() {
     setOrderError(null);
     setOrder(null);
 
+    const authToken = token;
     const result = await fetch(
       `${apiBaseUrl}/api/orders/${orderId}`,
       {
         headers: {
-          'Authorization': `Bearer ${actor?.token || ''}`,
+          'Authorization': `Bearer ${authToken}`,
           'Content-Type': 'application/json',
         },
         cache: 'no-store',
@@ -49,20 +50,21 @@ export default function OrdersPage() {
 
     const data = await result.json();
     setOrder(data);
-  }, [orderId, apiBaseUrl, actor?.token]);
+  }, [orderId, apiBaseUrl, token]);
 
   // Handle status transition
   const handleTransition = React.useCallback(async () => {
-    if (!orderId || !order || !actor) return;
+    if (!orderId || !order) return;
     setTransitionLoading(true);
     setOrderError(null);
 
+    const authToken = token;
     const result = await fetch(
       `${apiBaseUrl}/api/orders/${orderId}/status`,
       {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${actor.token}`,
+          'Authorization': `Bearer ${authToken}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ newStatus: statusTransition }),
@@ -81,7 +83,7 @@ export default function OrdersPage() {
     const data = await result.json();
     setOrder(data);
     setStatusTransition(order.status as any);
-  }, [orderId, actor?.token, statusTransition]);
+  }, [orderId, token, statusTransition]);
 
   // Valid transitions based on current status
   const validTransitions = React.useMemo(() => {
@@ -130,13 +132,13 @@ export default function OrdersPage() {
                   type="text"
                   value={apiBaseUrl || 'http://localhost:4000'}
                   onChange={(e) => {}}
-                  className="border-rounded px-3 py-2 w-full focus:border-primary focus:outline-none text-sm"
+                  className="w-full rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                 />
               </label>
               <label className="flex flex-col gap-2">
                 <span className="text-sm">Actor Role</span>
                 <select
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 >
                   <option value="customer">Customer</option>
@@ -149,7 +151,7 @@ export default function OrdersPage() {
                 <span className="text-sm">Actor ID</span>
                 <input
                   type="text"
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 />
               </label>
@@ -157,7 +159,9 @@ export default function OrdersPage() {
                 <span className="text-sm">Bearer Token</span>
                 <input
                   type="password"
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 />
               </label>
@@ -193,14 +197,14 @@ export default function OrdersPage() {
           <div className="card light p-6 mb-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-text-primary mb-2">
+                <label className="block text-sm font-medium text-primary mb-2">
                   Order ID
                 </label>
                 <input
                   value={orderId}
                   onChange={(e) => setOrderId(e.target.value)}
                   placeholder="Enter order ID..."
-                  className="w-full rounded border-border px-3 py-2 focus:border-primary focus:outline-none"
+                  className="w-full rounded border-border px-3 py-2 focus:border-accent focus:outline-none"
                 />
               </div>
               <div>
@@ -208,7 +212,7 @@ export default function OrdersPage() {
                   onClick={handleLookupOrder}
                   disabled={loadingOrder || !orderId.trim()}
                   className="primary w-full py-2 px-4 font-medium"
-                  >
+                >
                   {loadingOrder ? 'Loading…' : 'Look Up Order'}
                 </button>
               </div>
@@ -220,10 +224,12 @@ export default function OrdersPage() {
           )}
 
           {orderError && (
-            <p className="mt-2 text-sm text-red-600">{orderError}</p>
+            <p className="mt-2 text-sm" style={{ color: '#b00020' }}>
+              {orderError}
+            </p>
           )}
 
-          {hasValidOrder && order && (
+          {order && order.id && (
             <div className="mt-6 p-4 rounded bg-surface-alt border border-border">
               <h3 className="text-sm font-medium text-primary mb-3">Order Details</h3>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -234,15 +240,12 @@ export default function OrdersPage() {
                 <div>
                   <dt className="text-text-secondary uppercase text-xs mb-1">Status</dt>
                   <dd>
-                    <span
-                      className={`status-badge ${order.status.toLowerCase()}`}>
-                      {order.status}
-                    </span>
+                    <span className="status-badge">{order.status}</span>
                   </dd>
                 </div>
                 <div>
                   <dt className="text-text-secondary uppercase text-xs mb-1">Total</dt>
-                  <dd className="font-mono">${order.total?.toFixed(2) || '—'}</dd>
+                  <dd className="font-mono">{order.total?.toFixed(2) || '—'}</dd>
                 </div>
                 <div>
                   <dt className="text-text-secondary uppercase text-xs mb-1">Payment Status</dt>
@@ -262,7 +265,7 @@ export default function OrdersPage() {
             </div>
           )}
 
-          {!hasValidOrder && (
+          {!order?.id && (
             <p className="mt-3 text-sm text-text-secondary">
               Enter an order ID above to retrieve its details.
             </p>
@@ -332,7 +335,9 @@ export default function OrdersPage() {
             )}
 
             {orderError && (
-              <p className="mt-2 text-sm text-red-600">{orderError}</p>
+              <p className="mt-2 text-sm" style={{ color: '#b00020' }}>
+                {orderError}
+              </p>
             )}
           </section>
         )}
@@ -352,8 +357,4 @@ export default function OrdersPage() {
       </div>
     </section>
   );
-}
-
-function hasValidOrder(order: any) {
-  return order && order.id && order.status;
 }

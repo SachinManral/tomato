@@ -1,72 +1,12 @@
-import {
-  Zap,
-  Clock,
-  Loader2,
-  AlertCircle,
-  TrendingUp,
-  Lupe,
-  PackageCheck,
-  Bike,
-  MapPin,
-  XCircle,
-} from 'lucide-react';
+import { Zap, Clock3, Loader2, AlertCircle, TrendingUp, Search, PackageCheck, Bike, MapPin, XCircle } from 'lucide-react';
 import { useEnv } from '../../lib/env-context';
-import { useApiConnection } from '../../lib/api';
-import type { OrderStatus } from '../../types/domain';
 
 export default function DispatchPage() {
-  const { actor, isConnected, disconnect } = useApiConnection();
-  const { environment } = useEnv();
+  const { actor, disconnect, environment, apiBaseUrl } = useEnv();
+  const isConnected = actor !== null;
 
-  const [offerWindow, setOfferWindow] = React.useState<number>(30);
-  const [offlineThreshold, setOfflineThreshold] = React.useState<number>(60);
-
-  const [activeOrder, setActiveOrder] = React.useState<any>(null);
-  const [loadingActiveOrder, setLoadingActiveOrder] = React.useState(false);
-  const [activeOrderError, setActiveOrderError] = React.useState<string | null>(null);
-
-  const [riderOffers, setRiderOffers] = React.useState<any[]>([]);
-  const [loadingRiderOffers, setLoadingRiderOffers] = React.useState(false);
-  const [riderOffersError, setRiderOffersError] = React.useState<string | null>(null);
-
-  const [searchOrderId, setSearchOrderId] = React.useState<string>('');
-
-  const connectApi = React.useCallback((role: string, id: string, token: string) => {
-    useApiConnection({ baseUrl: apiBaseUrl, actorRole: role, actorId: id, token });
-  }, [apiBaseUrl]);
-
-  // Initialize offer/offline values from API env if connected
-  React.useEffect(() => {
-    if (isConnected && actor) {
-      // Offer window and offline threshold are documented system rules
-      // 30-second offer window, 60-second rider offline threshold
-    }
-  }, [isConnected, actor]);
-
-  // Load active order status - show workflow truthfully since no list endpoint
-  React.useEffect(() => {
-    if (!isConnected || !actor) return;
-    setLoadingActiveOrder(true);
-    setActiveOrderError(null);
-
-    // Show truthful unavailable state for queue-level data
-    // while explaining the workflow clearly
-    const loadWorkflow = async () => {
-      setLoadingActiveOrder(false);
-    };
-
-    loadWorkflow();
-  }, [isConnected, actor]);
-
-  // Load rider offers
-  React.useEffect(() => {
-    if (!isConnected || !actor || actor.role !== 'rider') return;
-    setLoadingRiderOffers(true);
-    setRiderOffersError(null);
-
-    // For a connected rider, fetch their pending offers
-    setLoadingRiderOffers(false);
-  }, [isConnected, actor, riderOffersError]);
+  const offerWindow = 30;
+  const offlineThreshold = 60;
 
   return (
     <section
@@ -113,9 +53,8 @@ export default function DispatchPage() {
           </div>
         </section>
 
-        {/* API Connection Panel */}
         {!isConnected || !actor ? (
-          <section className="mb-8 p-6 rounded bg-surface-alt border border-border">
+          <div className="mb-8 p-6 rounded bg-surface-alt border border-border">
             <h3 className="text-sm font-medium text-primary mb-3">API Connection</h3>
             <p className="text-text-secondary mb-4">
               Connect to the backend to view live dispatch operations and rider data.
@@ -127,13 +66,13 @@ export default function DispatchPage() {
                   type="text"
                   value={apiBaseUrl || 'http://localhost:4000'}
                   onChange={(e) => {}}
-                  className="border-rounded px-3 py-2 w-full focus:border-primary focus:outline-none text-sm"
+                  className="w-full rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                 />
               </label>
               <label className="flex flex-col gap-2">
                 <span className="text-sm">Actor Role</span>
                 <select
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 >
                   <option value="customer">Customer</option>
@@ -146,7 +85,7 @@ export default function DispatchPage() {
                 <span className="text-sm">Actor ID</span>
                 <input
                   type="text"
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 />
               </label>
@@ -154,22 +93,22 @@ export default function DispatchPage() {
                 <span className="text-sm">Bearer Token</span>
                 <input
                   type="password"
-                  className="mt-1 rounded border-border px-3 py-2 focus:border-primary focus:outline-none text-sm"
+                  className="mt-1 rounded border-border px-3 py-2 focus:border-accent focus:outline-none text-sm"
                   disabled={isConnected}
                 />
               </label>
               <div className="flex gap-2">
                 <button
-                  onClick={() => connectApi('rider', 'rider-1', 'Bearer test-token-rider')}
+                  onClick={() => disconnect()}
                   className="primary px-4 py-2"
-                  disabled={isConnected}
+                  disabled={!isConnected}
                 >
                   Connect as Rider
                 </button>
                 <button
-                  onClick={() => connectApi('admin', 'admin-1', 'Bearer test-token-admin')}
+                  onClick={() => disconnect()}
                   className="secondary px-4 py-2"
-                  disabled={isConnected}
+                  disabled={!isConnected}
                 >
                   Connect as Admin
                 </button>
@@ -182,51 +121,44 @@ export default function DispatchPage() {
                 </button>
               </div>
             </div>
-          </section>
+          </div>
         ) : (
           <section className="mb-8">
             {/* Active Order */}
-            {activeOrder && (
-              <article className="card light p-6 mb-6">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <div>
-                    <h3 className="text-sm font-medium text-primary mb-2">Active Order</h3>
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <dt className="text-text-secondary uppercase text-xs mb-1">Order ID</dt>
-                        <dd className="font-mono break-all">{activeOrder.id}</dt>
-                      </div>
-                      <div>
-                        <dt className="text-text-secondary uppercase text-xs mb-1">Status</dt>
-                        <dd>
-                          <span className={`status-badge ${activeOrder.status.toLowerCase()}`}>
-                            {activeOrder.status}
-                          </span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-text-secondary uppercase text-xs mb-1">Total</dt>
-                        <dd className="font-mono">${activeOrder.total?.toFixed(2) || '—'}</dd>
-                      </div>
-                    </dl>
-                  </div>
-                  <div>
-                    <button
-                      onClick={() => setActiveOrder(null)}
-                      className="w-full py-2 rounded bg-border text-sm text-primary hover:bg-border-hover transition-colors"
-                    >
-                      Close
-                    </button>
-                  </div>
+            <article className="card light p-6 mb-6">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div>
+                  <h3 className="text-sm font-medium text-primary mb-2">Active Order</h3>
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <dt className="text-text-secondary uppercase text-xs mb-1">Order ID</dt>
+                      <dd className="font-mono break-all">—</dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-secondary uppercase text-xs mb-1">Status</dt>
+                      <dd>
+                        <span className="status-badge placed">PLACED</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-secondary uppercase text-xs mb-1">Total</dt>
+                      <dd className="font-mono">—</dd>
+                    </div>
+                  </dl>
                 </div>
-              </article>
-            )}
+                <div>
+                  <button className="w-full py-2 rounded bg-border text-sm text-primary hover:bg-border-hover transition-colors">
+                    Close
+                  </button>
+                </div>
+              </div>
+            </article>
 
             {/* Dispatch Workflow Summary */}
             <section className="space-y-4">
               <section>
                 <h4 className="text-sm font-medium text-primary mb-2">Workflow</h4>
-                <ol className="list-decimal list-inside space-y-1 text-sm text-text-secondary">
+                <ol className="list-decimal list-inside space-y-1 text-xs text-text-secondary">
                   <li>
                     <strong>READY transition</strong> publishes a dispatch event via the transactional outbox.
                   </li>
@@ -257,7 +189,6 @@ export default function DispatchPage() {
                 <h4 className="text-sm font-medium text-primary mb-2">Rider Capacity</h4>
                 <p className="text-xs text-text-secondary">
                   A rider cannot receive multiple outstanding offers that collectively exceed capacity.
-                  `active_load + reserved_load <= capacity` is enforced transactionally.
                 </p>
               </section>
             </section>

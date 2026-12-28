@@ -66,7 +66,7 @@ export function OrderLookup({ title = 'Find an order', description = 'Enter an o
     setError('');
     setMessage('');
     try {
-      const updated = await request<OrderRecord>('/api/orders/' + encodeURIComponent(order.id) + '/status', {
+      const updated = await request<OrderSummary>('/api/orders/' + encodeURIComponent(order.id) + '/status', {
         method: 'POST',
         body: JSON.stringify({ newStatus: nextStatus }),
       });

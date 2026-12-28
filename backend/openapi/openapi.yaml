@@ -174,7 +174,7 @@ paths:
                         name: { type: string }
                         description: { type: [string, 'null'] }
                         price: { type: number, minimum: 0 }
-                        currency: { type: string, pattern: '^[A-Z]{3}    post:
+                        currency: { type: string, pattern: "^[A-Z]{3}$" }
       summary: Create an order idempotently
       parameters:
         - in: header

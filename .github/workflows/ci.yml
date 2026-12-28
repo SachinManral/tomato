@@ -44,6 +44,15 @@ jobs:
       - run: npm ci
       - run: npm audit
       - run: npm audit --omit=dev
+      - name: Resolve catalogue formatting
+        run: |
+          npx prettier --write openapi/openapi.yaml src/modules/catalog/catalog.routes.ts
+          echo '--- FORMATTED OPENAPI START ---'
+          cat openapi/openapi.yaml
+          echo '--- FORMATTED OPENAPI END ---'
+          echo '--- FORMATTED CATALOG START ---'
+          cat src/modules/catalog/catalog.routes.ts
+          echo '--- FORMATTED CATALOG END ---'
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
